@@ -1,0 +1,965 @@
+import React, { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ChevronLeft, ChevronRight, Check, Terminal, X } from 'lucide-react';
+import { TopNavBar, TopTab, GearMenuAction } from './components/TopNavBar';
+import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
+import { MembershipCard } from './components/MembershipCard';
+import { HeroWireframeMesh, RobloxPlusHexIcon } from './components/RobloxIcons';
+import {
+  BuyRobuxPackageModal,
+  ChatDrawer,
+  CheckoutModal,
+  FriendRequestsModal,
+  InfoModal,
+  InfoModalMode,
+} from './components/ModalsAndDrawers';
+import { SendRobuxModal } from './components/SendRobuxModal';
+import {
+  AdminFriend,
+  AdminPanelModal,
+  ConfirmationStyle,
+  formatRobuxDisplay,
+} from './components/AdminPanelModal';
+import { RobuxPackagesAndFaq } from './components/RobuxPackagesAndFaq';
+import { OnboardingTour, TourStep } from './components/OnboardingTour';
+import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
+import {
+  ChatThread,
+  FriendRequest,
+  INITIAL_CHAT_THREADS,
+  INITIAL_FRIEND_REQUESTS,
+  MEMBERSHIP_PLANS,
+  MembershipPlan,
+  RobuxPackage,
+} from './data/plans';
+
+interface RobloxLookupResponse {
+  id: number;
+  username: string;
+  displayName: string;
+  hasVerifiedBadge: boolean;
+  avatarUrl: string | null;
+}
+
+const INITIAL_ADMIN_FRIENDS: AdminFriend[] = [
+  {
+    id: 'f-stickmasterluke',
+    displayName: 'Stickmasterluke',
+    username: 'Stickmasterluke',
+    avatarColor: '#DCE8DF',
+  },
+  {
+    id: 'f-flamingo',
+    displayName: 'Flamingo',
+    username: 'mrflimflam',
+    avatarColor: '#FDE8D8',
+  },
+];
+
+const AVATAR_COLORS = ['#DCE8DF', '#FDE8D8', '#E0E7FF', '#FCE7F3', '#FEF3C7'];
+const ACCESS_KEYS_STORAGE_KEY = 'rblx_plus_access_keys_v1';
+
+function loadInitialAccessKeys(): AccessKeyItem[] {
+  const now = Date.now();
+  const fallback: AccessKeyItem[] = [
+    {
+      id: 'key-default-test-1',
+      key: 'test-key-1',
+      durationLabel: '24 Hours',
+      durationMs: 24 * 3600 * 1000,
+      createdAt: now,
+      expiresAt: now + 24 * 3600 * 1000,
+    },
+  ];
+  try {
+    const raw = window.localStorage.getItem(ACCESS_KEYS_STORAGE_KEY);
+    if (raw === null) return fallback;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return fallback;
+    return parsed as AccessKeyItem[];
+  } catch {
+    return fallback;
+  }
+}
+
+async function lookupRobloxUser(query: string): Promise<RobloxLookupResponse | null> {
+  const clean = query.replace(/^@/, '').trim();
+  if (!clean) return null;
+  const resp = await fetch(`/api/roblox/user?query=${encodeURIComponent(clean)}`);
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error || `Roblox user "${clean}" not found.`);
+  }
+  return (await resp.json()) as RobloxLookupResponse;
+}
+
+export default function App() {
+  const [activeTopTab, setActiveTopTab] = useState<TopTab>('Robux');
+  const [activeSidebarNav, setActiveSidebarNav] = useState<SidebarNavId>('roblox-plus');
+  const [robuxBalance, setRobuxBalance] = useState<number>(0);
+  const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const [carouselOffset, setCarouselOffset] = useState<number>(0);
+
+  // Admin Panel Account & Appearance State
+  const [displayName, setDisplayName] = useState<string>('flanguh');
+  const [username, setUsername] = useState<string>('rayeusrblx');
+  const [avatarUrl, setAvatarUrl] = useState<string>('/assets/ui/flanguh-pfp.png');
+  const [verifiedBadge, setVerifiedBadge] = useState<boolean>(true);
+  const [robloxPlusBadge, setRobloxPlusBadge] = useState<boolean>(true);
+  const [colorTheme, setColorTheme] = useState<'light' | 'dark'>('light');
+  const [compactBalance, setCompactBalance] = useState<boolean>(false);
+  const [adminFriends, setAdminFriends] = useState<AdminFriend[]>(INITIAL_ADMIN_FRIENDS);
+
+  const [friendRequests, setFriendRequests] = useState<FriendRequest[]>(INITIAL_FRIEND_REQUESTS);
+  const [chatThreads, setChatThreads] = useState<ChatThread[]>(INITIAL_CHAT_THREADS);
+
+  const [checkoutPlan, setCheckoutPlan] = useState<MembershipPlan | null>(null);
+  const [selectedPackage, setSelectedPackage] = useState<RobuxPackage | null>(null);
+  const [sendRobuxOpen, setSendRobuxOpen] = useState<boolean>(false);
+  const [sendRobuxRecipient, setSendRobuxRecipient] = useState<AdminFriend | null>(null);
+  const [friendsModalOpen, setFriendsModalOpen] = useState<boolean>(false);
+  const [adminPanelOpen, setAdminPanelOpen] = useState<boolean>(false);
+  const [infoModalMode, setInfoModalMode] = useState<InfoModalMode>(null);
+  const [gearMenuOpen, setGearMenuOpen] = useState<boolean>(false);
+  const [tourStep, setTourStep] = useState<TourStep>(1);
+  const [tutorialNotification, setTutorialNotification] = useState<boolean>(false);
+  const [confirmationStyle, setConfirmationStyle] = useState<ConfirmationStyle>('modal');
+  const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
+
+  // Website Access Key Gate state (locked on open until a valid key is confirmed)
+  const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>(loadInitialAccessKeys);
+  const [activeKeyId, setActiveKeyId] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+
+  const activeAccessKey = accessKeys.find((k) => k.id === activeKeyId) ?? null;
+  const isWebsiteUnlocked = activeAccessKey !== null;
+
+  const isDark = colorTheme === 'dark';
+
+  // Persist access keys across sessions
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACCESS_KEYS_STORAGE_KEY, JSON.stringify(accessKeys));
+    } catch {
+      // Ignore storage quota restrictions
+    }
+  }, [accessKeys]);
+
+  // Enforce active key expiration or deletion in real time
+  useEffect(() => {
+    if (!activeKeyId) return;
+    const checkKeyValidity = () => {
+      const current = accessKeys.find((k) => k.id === activeKeyId);
+      if (!current) {
+        setActiveKeyId(null);
+        setAdminPanelOpen(false);
+        setSendRobuxOpen(false);
+        setLockNotice('Your active access key was deleted.');
+        return;
+      }
+      if (current.expiresAt !== null && current.expiresAt <= Date.now()) {
+        setActiveKeyId(null);
+        setAdminPanelOpen(false);
+        setSendRobuxOpen(false);
+        setLockNotice('Your access key has expired. Enter or create a new key.');
+      }
+    };
+    checkKeyValidity();
+    const id = window.setInterval(checkKeyValidity, 1000);
+    return () => window.clearInterval(id);
+  }, [activeKeyId, accessKeys]);
+
+  // Hydrate initial friends' real Roblox headshots silently
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(
+      INITIAL_ADMIN_FRIENDS.map(async (f) => {
+        try {
+          const data = await lookupRobloxUser(f.username);
+          return data?.avatarUrl ? { username: f.username, avatarUrl: data.avatarUrl } : null;
+        } catch {
+          return null;
+        }
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      setAdminFriends((prev) =>
+        prev.map((friend) => {
+          const match = results.find(
+            (r) => r && r.username.toLowerCase() === friend.username.toLowerCase()
+          );
+          return match ? { ...friend, avatarUrl: match.avatarUrl } : friend;
+        })
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const showToast = (_msg: string) => {
+    // Unsolicited status toast banners removed per user request
+  };
+
+  const triggerSentBanner = (amount: number) => {
+    setSentBannerAmount(amount);
+    window.setTimeout(() => {
+      setSentBannerAmount((prev) => (prev === amount ? null : prev));
+    }, 4500);
+  };
+
+  const handleUnlockWithKey = (rawKey: string): { ok: boolean; error?: string } => {
+    const clean = rawKey.trim();
+    if (!clean) {
+      return { ok: false, error: 'Please enter an access key.' };
+    }
+    const match = accessKeys.find((k) => k.key === clean);
+    if (!match) {
+      return { ok: false, error: 'Invalid access key. Try again or create one in Admin Panel.' };
+    }
+    if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
+      return { ok: false, error: 'This key has expired. Create a new key in Admin Panel.' };
+    }
+    setLockNotice(null);
+    setActiveKeyId(match.id);
+    return { ok: true };
+  };
+
+  const handleCreateKey = (
+    keyValue: string,
+    durationMs: number | null,
+    durationLabel: string
+  ): { ok: boolean; error?: string } => {
+    const clean = keyValue.trim();
+    if (!clean) {
+      return { ok: false, error: 'Key name cannot be empty.' };
+    }
+    if (accessKeys.some((k) => k.key.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, error: `Key "${clean}" already exists.` };
+    }
+    const now = Date.now();
+    const created: AccessKeyItem = {
+      id: `key-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      key: clean,
+      durationLabel,
+      durationMs,
+      createdAt: now,
+      expiresAt: durationMs === null ? null : now + durationMs,
+    };
+    setAccessKeys((prev) => [created, ...prev]);
+    return { ok: true };
+  };
+
+  const handleDeleteKey = (id: string) => {
+    setAccessKeys((prev) => prev.filter((k) => k.id !== id));
+    if (activeKeyId === id) {
+      setActiveKeyId(null);
+      setAdminPanelOpen(false);
+      setSendRobuxOpen(false);
+      setLockNotice('Your active access key was deleted.');
+    }
+  };
+
+  const handleExtendActiveKey = () => {
+    if (!activeKeyId) return;
+    setAccessKeys((prev) =>
+      prev.map((k) => {
+        if (k.id !== activeKeyId) return k;
+        const base = k.expiresAt !== null ? Math.max(Date.now(), k.expiresAt) : Date.now();
+        return {
+          ...k,
+          expiresAt: base + 24 * 3600 * 1000,
+        };
+      })
+    );
+  };
+
+  const maxOffset = Math.max(0, MEMBERSHIP_PLANS.length - 3);
+  const visiblePlans = MEMBERSHIP_PLANS.slice(carouselOffset, carouselOffset + 3);
+
+  const handleConfirmPlan = (plan: MembershipPlan) => {
+    setActivePlanId(plan.id);
+    if (plan.monthlyRobux > 0) {
+      setRobuxBalance((prev) => prev + plan.monthlyRobux);
+    }
+    setCheckoutPlan(null);
+  };
+
+  const handleSendRobux = (_recipient: string, amount: number) => {
+    if (amount > robuxBalance || amount <= 0) return;
+    setRobuxBalance((prev) => prev - amount);
+    if (confirmationStyle === 'banner') {
+      triggerSentBanner(amount);
+    }
+  };
+
+  const handleAcceptFriend = (id: string) => {
+    const req = friendRequests.find((r) => r.id === id);
+    setFriendRequests((prev) => prev.filter((r) => r.id !== id));
+    if (req) {
+      setAdminFriends((prev) => {
+        if (prev.some((f) => f.username.toLowerCase() === req.username.toLowerCase())) return prev;
+        return [
+          ...prev,
+          {
+            id: `f-${req.id}`,
+            displayName: req.displayName,
+            username: req.username,
+            avatarColor: req.avatarColor,
+          },
+        ];
+      });
+      showToast(`Added ${req.username} to your friends list.`);
+    }
+  };
+
+  const handleDeclineFriend = (id: string) => {
+    setFriendRequests((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleSendChatMessage = (threadId: string, text: string) => {
+    const now = new Date();
+    const time = `${now.getHours().toString().padStart(2, '0')}:${now
+      .getMinutes()
+      .toString()
+      .padStart(2, '0')}`;
+    setChatThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: [...t.messages, { id: `m-${Date.now()}`, sender: 'me', text, time }],
+            }
+          : t
+      )
+    );
+  };
+
+  const handleSelectSidebarNav = (id: SidebarNavId) => {
+    setActiveSidebarNav(id);
+    if (id === 'friends') {
+      setFriendsModalOpen(true);
+    } else if (id === 'roblox-plus') {
+      setActiveTopTab('Robux');
+    } else if (id === 'trade') {
+      setSendRobuxRecipient(null);
+      setSendRobuxOpen(true);
+    } else {
+      const labels: Record<SidebarNavId, string> = {
+        home: 'Home',
+        profile: `Profile (${displayName})`,
+        'roblox-plus': 'Roblox Plus',
+        messages: 'Messages',
+        friends: 'Friends',
+        avatar: 'Avatar Editor',
+        inventory: 'Inventory',
+        trade: 'Trade',
+        communities: 'Communities',
+        newsroom: 'Newsroom',
+        'official-store': 'Official Store',
+        'gift-cards': 'Buy Gift Cards',
+      };
+      showToast(`Opened ${labels[id]}`);
+    }
+  };
+
+  const handleSearchAction = (
+    action: 'plus' | 'plus-500' | 'plus-1000' | 'adopt-me' | 'send-robux'
+  ) => {
+    if (action === 'plus') setCheckoutPlan(MEMBERSHIP_PLANS[0]);
+    if (action === 'plus-500') setCheckoutPlan(MEMBERSHIP_PLANS[1]);
+    if (action === 'plus-1000') setCheckoutPlan(MEMBERSHIP_PLANS[2]);
+    if (action === 'adopt-me') setInfoModalMode('adopt-me');
+    if (action === 'send-robux') {
+      setSendRobuxRecipient(null);
+      setSendRobuxOpen(true);
+    }
+  };
+
+  const handleSyncFromRoblox = async (query: string) => {
+    try {
+      const data = await lookupRobloxUser(query);
+      if (!data) {
+        showToast('Enter a valid Roblox username or User ID.');
+        return;
+      }
+      setDisplayName(data.displayName);
+      setUsername(data.username);
+      setVerifiedBadge(data.hasVerifiedBadge);
+      if (data.avatarUrl) {
+        setAvatarUrl(data.avatarUrl);
+      }
+      showToast(`Synced ${data.displayName} (@${data.username}) from Roblox.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not sync Roblox profile.');
+    }
+  };
+
+  const handleAddAdminFriend = async (usernameOrId: string) => {
+    const clean = usernameOrId.replace(/^@/, '').trim();
+    if (!clean) return;
+    if (adminFriends.some((f) => f.username.toLowerCase() === clean.toLowerCase())) {
+      showToast(`${clean} is already in your friends list.`);
+      return;
+    }
+
+    try {
+      const data = await lookupRobloxUser(clean);
+      if (data) {
+        if (adminFriends.some((f) => f.username.toLowerCase() === data.username.toLowerCase())) {
+          showToast(`${data.username} is already in your friends list.`);
+          return;
+        }
+        const resolvedFriend: AdminFriend = {
+          id: `f-${data.id}`,
+          displayName: data.displayName,
+          username: data.username,
+          avatarColor: AVATAR_COLORS[adminFriends.length % AVATAR_COLORS.length],
+          avatarUrl: data.avatarUrl ?? undefined,
+        };
+        setAdminFriends((prev) => [...prev, resolvedFriend]);
+        showToast(`Added ${data.displayName} (@${data.username}) to Friends.`);
+        return;
+      }
+    } catch {
+      // Fallback to local entry if user wasn't found via API
+    }
+
+    const isNumericId = /^\d+$/.test(clean);
+    const resolvedName = isNumericId ? `Player_${clean.slice(-4)}` : clean;
+    const fallbackFriend: AdminFriend = {
+      id: `f-${Date.now()}`,
+      displayName: resolvedName,
+      username: clean,
+      avatarColor: AVATAR_COLORS[adminFriends.length % AVATAR_COLORS.length],
+    };
+    setAdminFriends((prev) => [...prev, fallbackFriend]);
+    showToast(`Added ${resolvedName} (@${clean}) to Friends.`);
+  };
+
+  const handleImportFriends = async () => {
+    const presets: AdminFriend[] = [
+      { id: 'f-builderman', displayName: 'Builderman', username: 'builderman', avatarColor: '#E0E7FF' },
+      { id: 'f-shedletsky', displayName: 'Shedletsky', username: 'Shedletsky', avatarColor: '#FEF3C7' },
+    ];
+    const resolved = await Promise.all(
+      presets.map(async (p) => {
+        try {
+          const data = await lookupRobloxUser(p.username);
+          return data
+            ? {
+                ...p,
+                displayName: data.displayName,
+                username: data.username,
+                avatarUrl: data.avatarUrl ?? undefined,
+              }
+            : p;
+        } catch {
+          return p;
+        }
+      })
+    );
+    let added = 0;
+    setAdminFriends((prev) => {
+      const next = [...prev];
+      for (const p of resolved) {
+        if (!next.some((f) => f.username.toLowerCase() === p.username.toLowerCase())) {
+          next.push(p);
+          added++;
+        }
+      }
+      return next;
+    });
+    showToast(added > 0 ? `Imported ${added} Roblox friends.` : 'All preset friends already imported.');
+  };
+
+  return (
+    <div
+      className={`min-h-screen w-full flex flex-col overflow-hidden transition-colors ${
+        isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-white text-[#232527]'
+      }`}
+    >
+      {/* Full-Screen Key Gate Blocking Website Until Unlocked */}
+      <KeyAccessGate
+        open={!isWebsiteUnlocked}
+        accessKeys={accessKeys}
+        colorTheme={colorTheme}
+        lockNotice={lockNotice}
+        onUnlockWithKey={handleUnlockWithKey}
+        onCreateKey={handleCreateKey}
+        onDeleteKey={handleDeleteKey}
+      />
+
+      <div
+        aria-hidden={!isWebsiteUnlocked}
+        className={`flex flex-col flex-1 min-h-0 transition-all duration-200 ${
+          !isWebsiteUnlocked ? 'pointer-events-none select-none blur-[4px]' : ''
+        }`}
+      >
+      {/* Top Bar */}
+      <TopNavBar
+        activeTopTab={activeTopTab}
+        onSelectTopTab={(tab) => {
+          setActiveTopTab(tab);
+          if (tab !== 'Robux') {
+            showToast(`Viewing ${tab}`);
+          }
+        }}
+        robuxBalance={robuxBalance}
+        compactBalance={compactBalance}
+        displayName={displayName}
+        avatarUrl={avatarUrl}
+        verifiedBadge={verifiedBadge}
+        robloxPlusBadge={robloxPlusBadge}
+        colorTheme={colorTheme}
+        friendRequestCount={friendRequests.length}
+        gearMenuOpen={gearMenuOpen}
+        onGearMenuOpenChange={setGearMenuOpen}
+        tourActive={tourStep !== null}
+        onOpenNotifications={() => setFriendsModalOpen(true)}
+        onOpenSendRobux={() => {
+          setSendRobuxRecipient(null);
+          setSendRobuxOpen(true);
+        }}
+        onGearMenuAction={(action: GearMenuAction) => {
+          if (tourStep !== null) {
+            setTourStep(null);
+          }
+          if (action === 'admin-panel') {
+            setAdminPanelOpen(true);
+          } else {
+            setInfoModalMode(action);
+          }
+        }}
+        onOpenDownload={() => setInfoModalMode('download')}
+        onSearchAction={handleSearchAction}
+      />
+
+      {/* Body: Sidebar + Main Viewport */}
+      <div className="flex flex-1 h-[calc(100vh-40px)] overflow-hidden">
+        <LeftSidebar
+          activeNav={activeSidebarNav}
+          onSelectNav={handleSelectSidebarNav}
+          friendRequestCount={friendRequests.length}
+          onSubscribeClick={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          verifiedBadge={verifiedBadge}
+          robloxPlusBadge={robloxPlusBadge}
+          colorTheme={colorTheme}
+        />
+
+        <main
+          className={`flex-1 relative overflow-y-auto transition-colors ${
+            isDark ? 'bg-[#0E1117]' : 'bg-white'
+          }`}
+        >
+          {/* Floating Top-Right Robux Balance & Send Pill */}
+          <div
+            className={`absolute top-4 right-3 hidden sm:flex items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
+              isDark ? 'bg-[#171B24] border border-[#262B38]' : 'bg-[#f7f7f8]'
+            } ${tourStep === 3 ? 'z-[50]' : 'z-20'}`}
+          >
+            <div className={`inline-flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-[#202225]'}`}>
+              <img
+                src="/assets/ui/pill-robux.png"
+                alt=""
+                className={`w-[22px] h-[22px] object-contain select-none ${
+                  isDark ? 'invert brightness-200' : ''
+                }`}
+                draggable={false}
+              />
+              <span
+                className={`font-['Montserrat',sans-serif] text-[23px] font-bold leading-none ${
+                  isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                }`}
+              >
+                {formatRobuxDisplay(robuxBalance, compactBalance)}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-tour="send-robux-button"
+              onClick={() => {
+                setSendRobuxRecipient(null);
+                setSendRobuxOpen(true);
+              }}
+              className={`text-[12.5px] font-semibold px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                isDark
+                  ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
+                  : 'bg-[#dcdde3] hover:bg-[#cfd1d9] active:bg-[#c3c6cf] text-[#232527]'
+              }`}
+            >
+              <img
+                src="/assets/ui/pill-send.png"
+                alt=""
+                className={`w-[12px] h-[12px] object-contain select-none ${
+                  isDark ? 'invert brightness-200' : ''
+                }`}
+                draggable={false}
+              />
+              <span>Send</span>
+            </button>
+          </div>
+
+          {/* Top-Left Tutorial Completed Notification with Console Icon */}
+          <AnimatePresence>
+            {tutorialNotification && (
+              <motion.div
+                key="tutorial-done-toast"
+                role="status"
+                initial={{ opacity: 0, x: -24, scale: 0.94 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -16, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                onClick={() => setTutorialNotification(false)}
+                className="fixed top-3 left-3 z-[70] cursor-pointer select-none group"
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute -inset-[2px] rounded-[15px] bg-gradient-to-r from-[#4D77FF] to-[#2447D6] opacity-75 blur-[10px] group-hover:opacity-100 transition-opacity"
+                />
+                <div className="relative rounded-[14px] p-[1.5px] bg-gradient-to-r from-[#6B93FF] via-[#335FFF] to-[#1D3BB8] shadow-[0_14px_34px_rgba(0,0,0,0.55)]">
+                  <div className="relative rounded-[12.5px] bg-[#06080F]/95 backdrop-blur-xl pl-3 pr-4 py-2.5 flex items-center gap-3 overflow-hidden">
+                    <div className="w-[34px] h-[34px] rounded-[9px] bg-[#0C1429] border border-[#3B66FF]/60 shadow-[0_0_16px_rgba(51,95,255,0.5),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-center shrink-0">
+                      <Terminal className="w-[17px] h-[17px] text-[#789BFF]" strokeWidth={2.2} />
+                    </div>
+
+                    <span className="text-[13.5px] font-bold tracking-[-0.01em] text-white whitespace-nowrap">
+                      Finished the Tutorial, your all set.
+                    </span>
+
+                    <motion.span
+                      aria-hidden="true"
+                      initial={{ scaleX: 1 }}
+                      animate={{ scaleX: 0 }}
+                      transition={{ duration: 6, ease: 'linear' }}
+                      style={{ transformOrigin: 'left' }}
+                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#5B86FF] to-[#335FFF]"
+                    />
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Compact Banner Confirmation ("You sent X Robux") at top of screen when Model Style = banner */}
+          <AnimatePresence>
+            {sentBannerAmount !== null && (
+              <motion.div
+                key="sent-robux-banner"
+                role="status"
+                initial={{ opacity: 0, y: -18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -14, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                className="fixed top-4 left-1/2 -translate-x-1/2 z-[90] w-[356px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#26272B] px-4 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.32)] flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-[22px] h-[22px] rounded-full bg-white flex items-center justify-center shrink-0">
+                    <Check className="w-[13px] h-[13px] text-[#26272B]" strokeWidth={3} />
+                  </span>
+                  <span className="text-[14.5px] font-bold text-white truncate">
+                    You sent {sentBannerAmount.toLocaleString()} Robux
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSentBannerAmount(null)}
+                  aria-label="Dismiss notification"
+                  className="p-1 rounded text-[#9CA3AF] hover:text-white transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" strokeWidth={2.2} />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Hero Banner with Exact Extracted Wireframe Mesh */}
+          <section className="relative pt-[110px] lg:pt-[152px] pb-[56px] lg:pb-[74px] px-6 flex flex-col items-center justify-center">
+            <div className={isDark ? 'opacity-25 invert pointer-events-none' : 'pointer-events-none'}>
+              <HeroWireframeMesh />
+            </div>
+            <h1
+              className={`relative z-10 text-center text-[36px] sm:text-[44px] font-extrabold leading-[1.09] tracking-[-0.025em] ${
+                isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+              }`}
+            >
+              Enjoy up to 25%
+              <br />
+              more Robux
+            </h1>
+          </section>
+
+          {/* Main Centered Content Column */}
+          <div className="max-w-[750px] mx-auto px-4 sm:px-0 pb-6">
+            {/* Section 1: New on Roblox */}
+            <section aria-labelledby="new-on-roblox-heading">
+              <div className="flex items-center justify-between gap-4 mb-3.5">
+                <div className="flex items-center gap-2">
+                  <span className={isDark ? 'invert brightness-200 inline-flex' : 'inline-flex'}>
+                    <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
+                  </span>
+                  <h2
+                    id="new-on-roblox-heading"
+                    className={`text-[23px] font-bold tracking-[-0.02em] leading-tight ${
+                      isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                    }`}
+                  >
+                    New on Roblox
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInfoModalMode('learn-more')}
+                  className={`text-[13.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    isDark
+                      ? 'text-[#D1D5DB] hover:text-[#6B93FF]'
+                      : 'text-[#202225] hover:text-[#335fff]'
+                  }`}
+                >
+                  Learn more
+                </button>
+              </div>
+
+              {/* 3 Pricing Cards + Carousel Arrow */}
+              <div className="relative">
+                {carouselOffset > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCarouselOffset((o) => Math.max(0, o - 1))}
+                    aria-label="Previous membership plans"
+                    className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                  >
+                    <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
+                  </button>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {visiblePlans.map((plan) => (
+                    <MembershipCard
+                      key={plan.id}
+                      plan={plan}
+                      isActive={activePlanId === plan.id}
+                      colorTheme={colorTheme}
+                      onSelect={(p) => setCheckoutPlan(p)}
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCarouselOffset((o) => (o < maxOffset ? o + 1 : 0))
+                  }
+                  aria-label="More membership plans"
+                  className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                >
+                  <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
+                </button>
+              </div>
+            </section>
+
+            {/* Section 2: Bonus item we picked for you */}
+            <section aria-labelledby="bonus-item-heading" className="mt-6">
+              <h2
+                id="bonus-item-heading"
+                className={`text-[23px] font-bold tracking-[-0.02em] leading-tight mb-3 ${
+                  isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                }`}
+              >
+                Bonus item we picked for you
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setInfoModalMode('adopt-me')}
+                aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
+                className="relative rounded-[10px] overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff]"
+              >
+                <img
+                  src="/assets/ui/adopt-me-banner.png"
+                  alt="[🍪] Adopt Me! +1 Pet Pen Slot"
+                  className="w-full h-auto block select-none transition-transform duration-200 group-hover:scale-[1.005]"
+                  draggable={false}
+                />
+              </button>
+            </section>
+
+            {/* Section 3 & 4: Robux Tiers, Robux packages & FAQ */}
+            <RobuxPackagesAndFaq
+              colorTheme={colorTheme}
+              onSelectPackage={(pkg) => setSelectedPackage(pkg)}
+            />
+          </div>
+        </main>
+      </div>
+
+      {/* Bottom-Right Floating Chat Bar */}
+      <ChatDrawer
+        threads={chatThreads}
+        colorTheme={colorTheme}
+        onSendMessage={handleSendChatMessage}
+      />
+
+      {/* Interactive Modals */}
+      <CheckoutModal
+        plan={checkoutPlan}
+        activePlanId={activePlanId}
+        colorTheme={colorTheme}
+        onClose={() => setCheckoutPlan(null)}
+        onConfirm={handleConfirmPlan}
+      />
+
+      <BuyRobuxPackageModal
+        pkg={selectedPackage}
+        colorTheme={colorTheme}
+        onClose={() => setSelectedPackage(null)}
+        onConfirm={(pkg) => {
+          setRobuxBalance((prev) => prev + pkg.amount);
+          setSelectedPackage(null);
+          showToast(`Added ${pkg.amount.toLocaleString()} Robux to your balance!`);
+        }}
+      />
+
+      <SendRobuxModal
+        open={sendRobuxOpen}
+        robuxBalance={robuxBalance}
+        compactBalance={compactBalance}
+        friends={adminFriends}
+        initialRecipient={sendRobuxRecipient}
+        confirmationStyle={confirmationStyle}
+        colorTheme={colorTheme}
+        onClose={() => {
+          setSendRobuxOpen(false);
+          setSendRobuxRecipient(null);
+        }}
+        onSend={handleSendRobux}
+      />
+
+      <FriendRequestsModal
+        open={friendsModalOpen}
+        requests={friendRequests}
+        colorTheme={colorTheme}
+        onClose={() => setFriendsModalOpen(false)}
+        onAccept={handleAcceptFriend}
+        onDecline={handleDeclineFriend}
+      />
+
+      <InfoModal
+        mode={infoModalMode}
+        displayName={displayName}
+        avatarUrl={avatarUrl}
+        colorTheme={colorTheme}
+        onClose={() => setInfoModalMode(null)}
+        onSubscribePlus={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
+        onLogoutConfirm={() => showToast(`Logged out of ${displayName}.`)}
+      />
+
+      <AdminPanelModal
+        open={adminPanelOpen}
+        onClose={() => setAdminPanelOpen(false)}
+        displayName={displayName}
+        username={username}
+        avatarUrl={avatarUrl}
+        verifiedBadge={verifiedBadge}
+        robloxPlusBadge={robloxPlusBadge}
+        colorTheme={colorTheme}
+        compactBalance={compactBalance}
+        robuxBalance={robuxBalance}
+        activePlanId={activePlanId}
+        friends={adminFriends}
+        onSaveAccount={(payload) => {
+          setDisplayName(payload.displayName);
+          setUsername(payload.username);
+          setRobuxBalance(payload.robuxBalance);
+          showToast(
+            `Saved account (${payload.displayName} · ${payload.robuxBalance.toLocaleString()} R$).`
+          );
+        }}
+        onToggleVerified={(val) => {
+          setVerifiedBadge(val);
+          showToast(val ? 'Verified badge enabled.' : 'Verified badge hidden.');
+        }}
+        onToggleRobloxPlusBadge={(val) => {
+          setRobloxPlusBadge(val);
+          showToast(val ? 'Roblox Plus badge enabled.' : 'Roblox Plus badge hidden.');
+        }}
+        onChangeTheme={(theme) => {
+          setColorTheme(theme);
+          showToast(`Switched to ${theme === 'dark' ? 'Dark' : 'Light'} theme.`);
+        }}
+        onToggleCompactBalance={(val) => {
+          setCompactBalance(val);
+          showToast(val ? 'Compact Robux balance enabled.' : 'Full Robux balance enabled.');
+        }}
+        onSyncFromRoblox={handleSyncFromRoblox}
+        onSelectPlanId={(planId) => {
+          setActivePlanId(planId);
+          showToast(planId ? `Activated plan: ${planId}.` : 'Cleared active plan.');
+        }}
+        onAddFriend={handleAddAdminFriend}
+        onRemoveFriend={(id) => {
+          setAdminFriends((prev) => prev.filter((f) => f.id !== id));
+          showToast('Removed friend from recipients list.');
+        }}
+        onImportFriends={() => {
+          void handleImportFriends();
+        }}
+        onSaveFriendsList={() => {
+          showToast(`Saved ${adminFriends.length} recipients to device.`);
+        }}
+        onClearFriends={() => {
+          setAdminFriends([]);
+          showToast('Cleared friends recipients list.');
+        }}
+        onSendRobuxToFriend={(friend) => {
+          setAdminPanelOpen(false);
+          setSendRobuxRecipient(friend);
+          setSendRobuxOpen(true);
+        }}
+        onDeductRobux={(amount, _recipient, _reason) => {
+          if (robuxBalance < amount) return false;
+          setRobuxBalance((prev) => prev - amount);
+          return true;
+        }}
+        confirmationStyle={confirmationStyle}
+        onChangeConfirmationStyle={(style) => setConfirmationStyle(style)}
+        onPreviewBannerStyle={() => triggerSentBanner(100)}
+        accessKeys={accessKeys}
+        activeAccessKey={activeAccessKey}
+        onCreateKey={handleCreateKey}
+        onDeleteKey={handleDeleteKey}
+        onExtendActiveKey={handleExtendActiveKey}
+        onLockWebsite={() => {
+          setAdminPanelOpen(false);
+          setActiveKeyId(null);
+          setLockNotice(null);
+        }}
+        onShowToast={showToast}
+      />
+
+      <OnboardingTour
+        step={isWebsiteUnlocked ? tourStep : null}
+        onNext={() => {
+          if (tourStep === 1) {
+            setGearMenuOpen(true);
+            setTourStep(2);
+          } else if (tourStep === 2) {
+            setGearMenuOpen(false);
+            setTourStep(3);
+          }
+        }}
+        onFinish={() => {
+          setTourStep(null);
+          setGearMenuOpen(false);
+          setTutorialNotification(true);
+          window.setTimeout(() => {
+            setTutorialNotification(false);
+          }, 6000);
+        }}
+      />
+      </div>
+    </div>
+  );
+}

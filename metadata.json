@@ -1,0 +1,8 @@
+{
+  "name": "Roblox Plus — Robux & Membership",
+  "description": "Roblox Plus membership plans, Robux perks, and personalized bonus items.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

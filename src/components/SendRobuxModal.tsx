@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Calendar, Check, Info, Search, Users, X } from 'lucide-react';
 import { AdminFriend, ConfirmationStyle, formatRobuxDisplay } from './AdminPanelModal';
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import { ConfirmationTickColor } from '../data/themes';
 
 interface RecipientProfile {
   id: number | null;
@@ -43,6 +44,7 @@ interface SendRobuxModalProps {
   friends: AdminFriend[];
   initialRecipient?: AdminFriend | null;
   confirmationStyle: ConfirmationStyle;
+  tickColor?: ConfirmationTickColor;
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
   onSend: (recipient: string, amount: number) => void;
@@ -57,6 +59,7 @@ export function SendRobuxModal({
   friends,
   initialRecipient = null,
   confirmationStyle,
+  tickColor = 'black',
   colorTheme = 'light',
   onClose,
   onSend,
@@ -71,8 +74,10 @@ export function SendRobuxModal({
   const [amountStr, setAmountStr] = useState('0');
   const [sentAmount, setSentAmount] = useState(0);
   const [remainingBalanceSnapshot, setRemainingBalanceSnapshot] = useState(robuxBalance);
+  const [isSending, setIsSending] = useState(false);
 
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const sendTimerRef = useRef<number | null>(null);
   const isDark = colorTheme === 'dark';
 
   const hydrateRecipientDetails = async (query: string, current: RecipientProfile) => {
@@ -101,7 +106,15 @@ export function SendRobuxModal({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (sendTimerRef.current !== null) {
+        window.clearTimeout(sendTimerRef.current);
+        sendTimerRef.current = null;
+      }
+      setIsSending(false);
+      return;
+    }
+    setIsSending(false);
     setSearchQuery('');
     setSearchResults([]);
     setAmountStr('0');
@@ -129,6 +142,14 @@ export function SendRobuxModal({
       setStep('pick-recipient');
     }
   }, [open, initialRecipient]);
+
+  useEffect(() => {
+    return () => {
+      if (sendTimerRef.current !== null) {
+        window.clearTimeout(sendTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (open && step === 'enter-amount') {
@@ -265,16 +286,27 @@ export function SendRobuxModal({
   };
 
   const handleConfirmSend = () => {
-    if (!selectedRecipient || !canProceedToConfirm) return;
-    const nextBalance = Math.max(0, robuxBalance - parsedAmount);
-    setSentAmount(parsedAmount);
-    setRemainingBalanceSnapshot(nextBalance);
-    onSend(selectedRecipient.displayName, parsedAmount);
-    if (confirmationStyle === 'modal') {
-      setStep('success');
-    } else {
-      onClose();
+    if (isSending || !selectedRecipient || !canProceedToConfirm) return;
+    const recipientName = selectedRecipient.displayName;
+    const amountToSend = parsedAmount;
+    const nextBalance = Math.max(0, robuxBalance - amountToSend);
+
+    setIsSending(true);
+    if (sendTimerRef.current !== null) {
+      window.clearTimeout(sendTimerRef.current);
     }
+    sendTimerRef.current = window.setTimeout(() => {
+      sendTimerRef.current = null;
+      setIsSending(false);
+      setSentAmount(amountToSend);
+      setRemainingBalanceSnapshot(nextBalance);
+      onSend(recipientName, amountToSend);
+      if (confirmationStyle === 'modal') {
+        setStep('success');
+      } else {
+        onClose();
+      }
+    }, 3000);
   };
 
   const currentYear = new Date().getUTCFullYear();
@@ -426,7 +458,7 @@ export function SendRobuxModal({
                               : 'border-[#eceef2] text-[#606266]'
                           }`}
                         >
-                          No friends added yet. Search any Roblox player above or add friends in the Admin Panel.
+                          No friends added yet
                         </div>
                       ) : (
                         <div className="space-y-1 max-h-[268px] overflow-y-auto pr-1">
@@ -742,14 +774,30 @@ export function SendRobuxModal({
                     <button
                       type="button"
                       onClick={handleConfirmSend}
-                      className="h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[14.5px] font-bold transition-colors cursor-pointer"
+                      disabled={isSending}
+                      className={`h-[44px] rounded-[10px] bg-[#2558FF] text-white text-[14.5px] font-bold transition-colors flex items-center justify-center gap-2 ${
+                        isSending ? 'cursor-wait' : 'hover:bg-[#1E4BE0] cursor-pointer'
+                      }`}
                     >
-                      Send
+                      {isSending ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="w-4 h-4 rounded-full border-2 border-white/35 border-t-white animate-spin"
+                          />
+                          <span>Processing</span>
+                        </>
+                      ) : (
+                        'Send'
+                      )}
                     </button>
                     <button
                       type="button"
+                      disabled={isSending}
                       onClick={() => setStep('enter-amount')}
-                      className={`h-[44px] rounded-[10px] text-[14.5px] font-bold transition-colors cursor-pointer ${
+                      className={`h-[44px] rounded-[10px] text-[14.5px] font-bold transition-colors ${
+                        isSending ? 'opacity-50 cursor-not-allowed ' : 'cursor-pointer '
+                      }${
                         isDark
                           ? 'bg-[#262C3A] hover:bg-[#323A4D] text-white'
                           : 'bg-[#e5e7eb] hover:bg-[#d8dbe2] text-[#202225]'
@@ -781,11 +829,21 @@ export function SendRobuxModal({
                 >
                   <div
                     className={`w-[62px] h-[62px] rounded-full border-[1.5px] flex items-center justify-center mb-4 ${
-                      isDark ? 'border-[#9CA3AF]' : 'border-[#4B5563]'
+                      tickColor === 'green'
+                        ? 'border-[#16A34A]'
+                        : isDark
+                          ? 'border-[#9CA3AF]'
+                          : 'border-[#4B5563]'
                     }`}
                   >
                     <Check
-                      className={`w-[26px] h-[26px] ${isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'}`}
+                      className={`w-[26px] h-[26px] ${
+                        tickColor === 'green'
+                          ? 'text-[#16A34A]'
+                          : isDark
+                            ? 'text-[#D1D5DB]'
+                            : 'text-[#4B5563]'
+                      }`}
                       strokeWidth={1.75}
                     />
                   </div>

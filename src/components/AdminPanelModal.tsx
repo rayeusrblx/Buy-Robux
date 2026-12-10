@@ -6,13 +6,17 @@ import {
   Clock,
   Copy,
   DollarSign,
+  Gift,
+  GripHorizontal,
   HelpCircle,
   Hexagon,
   KeyRound,
+  LayoutGrid,
   LayoutTemplate,
   Lock,
   Maximize2,
   Minimize2,
+  Palette,
   Plus,
   RefreshCw,
   Send,
@@ -25,6 +29,13 @@ import {
 } from 'lucide-react';
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
 import { playTourSound } from './OnboardingTour';
+import {
+  ConfirmationTickColor,
+  GiftButtonColor,
+  PAGE_BG_PRESETS,
+  PageBgTheme,
+  SidebarProfileStyle,
+} from '../data/themes';
 import {
   AccessKeyItem,
   buildDurationConfig,
@@ -40,7 +51,11 @@ export type AdminTabId =
   | 'key-access'
   | 'friends'
   | 'auto-gifter'
-  | 'model-style';
+  | 'model-style'
+  | 'theme'
+  | 'modes';
+
+export type AdminPanelMode = 'normal' | 'breakup';
 
 export type ConfirmationStyle = 'modal' | 'banner';
 
@@ -94,6 +109,16 @@ export interface AdminPanelModalProps {
   confirmationStyle: ConfirmationStyle;
   onChangeConfirmationStyle: (style: ConfirmationStyle) => void;
   onPreviewBannerStyle: () => void;
+  pageBgTheme: PageBgTheme;
+  onChangePageBgTheme: (bg: PageBgTheme) => void;
+  sidebarProfileStyle: SidebarProfileStyle;
+  onChangeSidebarProfileStyle: (style: SidebarProfileStyle) => void;
+  tickColor: ConfirmationTickColor;
+  onChangeTickColor: (color: ConfirmationTickColor) => void;
+  giftButtonColor: GiftButtonColor;
+  onChangeGiftButtonColor: (color: GiftButtonColor) => void;
+  adminPanelMode: AdminPanelMode;
+  onChangeAdminPanelMode: (mode: AdminPanelMode) => void;
   accessKeys: AccessKeyItem[];
   activeAccessKey: AccessKeyItem | null;
   onCreateKey: (
@@ -105,6 +130,62 @@ export interface AdminPanelModalProps {
   onExtendActiveKey: () => void;
   onLockWebsite: () => void;
   onShowToast: (msg: string) => void;
+}
+
+const ADMIN_TABS: {
+  id: AdminTabId;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}[] = [
+  { id: 'account', label: 'Account', shortLabel: 'Account', icon: User },
+  { id: 'robux-bonus', label: 'Robux & Bonus', shortLabel: 'Robux', icon: Hexagon },
+  { id: 'key-access', label: 'Key Access', shortLabel: 'Key', icon: KeyRound },
+  { id: 'friends', label: 'Friends', shortLabel: 'Friends', icon: Users },
+  { id: 'auto-gifter', label: 'Auto Gifter', shortLabel: 'Auto Gifter', icon: DollarSign },
+  { id: 'model-style', label: 'Model Style', shortLabel: 'Model Style', icon: LayoutTemplate },
+  { id: 'theme', label: 'Theme', shortLabel: 'Theme', icon: Palette },
+  { id: 'modes', label: 'Modes', shortLabel: 'Modes', icon: LayoutGrid },
+];
+
+const MINI_WIN_WIDTH = 264;
+const MINI_WIN_HEIGHT = 216;
+
+function buildDefaultMiniPositions(): Record<AdminTabId, { x: number; y: number }> {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 760;
+  const cols = Math.max(1, Math.min(4, Math.floor((vw - 32) / (MINI_WIN_WIDTH + 14))));
+  const startX = Math.max(16, Math.round((vw - cols * MINI_WIN_WIDTH - (cols - 1) * 14) / 2));
+  const result = {} as Record<AdminTabId, { x: number; y: number }>;
+
+  ADMIN_TABS.forEach((tab, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = Math.min(
+      Math.max(12, startX + col * (MINI_WIN_WIDTH + 14)),
+      Math.max(12, vw - MINI_WIN_WIDTH - 12)
+    );
+    const y = Math.min(
+      Math.max(52, 58 + row * (MINI_WIN_HEIGHT + 14)),
+      Math.max(52, vh - MINI_WIN_HEIGHT - 74)
+    );
+    result[tab.id] = { x, y };
+  });
+
+  return result;
+}
+
+function createAllOpenMiniTabs(): Record<AdminTabId, boolean> {
+  return {
+    account: true,
+    'robux-bonus': true,
+    'key-access': true,
+    friends: true,
+    'auto-gifter': true,
+    'model-style': true,
+    theme: true,
+    modes: true,
+  };
 }
 
 const ROBUX_PRESETS = [0, 170, 1000, 10000, 49400, 100000];
@@ -204,6 +285,16 @@ export function AdminPanelModal({
   confirmationStyle,
   onChangeConfirmationStyle,
   onPreviewBannerStyle,
+  pageBgTheme,
+  onChangePageBgTheme,
+  sidebarProfileStyle,
+  onChangeSidebarProfileStyle,
+  tickColor,
+  onChangeTickColor,
+  giftButtonColor,
+  onChangeGiftButtonColor,
+  adminPanelMode,
+  onChangeAdminPanelMode,
   accessKeys,
   activeAccessKey,
   onCreateKey,
@@ -214,6 +305,13 @@ export function AdminPanelModal({
 }: AdminPanelModalProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('account');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [openMiniTabs, setOpenMiniTabs] = useState<Record<AdminTabId, boolean>>(
+    createAllOpenMiniTabs
+  );
+  const [miniPositions, setMiniPositions] = useState<Record<AdminTabId, { x: number; y: number }>>(
+    buildDefaultMiniPositions
+  );
+  const [miniZOrder, setMiniZOrder] = useState<AdminTabId[]>(() => ADMIN_TABS.map((t) => t.id));
 
   // Account tab local drafts
   const [draftDisplayName, setDraftDisplayName] = useState(displayName);
@@ -409,6 +507,67 @@ export function AdminPanelModal({
 
   const isDark = colorTheme === 'dark';
 
+  const bringMiniToFront = useCallback((tabId: AdminTabId) => {
+    setMiniZOrder((prev) => [...prev.filter((id) => id !== tabId), tabId]);
+  }, []);
+
+  const toggleMiniTab = useCallback(
+    (tabId: AdminTabId) => {
+      setOpenMiniTabs((prev) => {
+        const nextOpen = !prev[tabId];
+        if (nextOpen) {
+          bringMiniToFront(tabId);
+        }
+        return { ...prev, [tabId]: nextOpen };
+      });
+    },
+    [bringMiniToFront]
+  );
+
+  const handleSwitchAdminPanelMode = useCallback(
+    (nextMode: AdminPanelMode) => {
+      if (nextMode === 'breakup') {
+        setAdminTourStep(null);
+        setOpenMiniTabs(createAllOpenMiniTabs());
+        setMiniPositions(buildDefaultMiniPositions());
+        setMiniZOrder(ADMIN_TABS.map((t) => t.id));
+      }
+      onChangeAdminPanelMode(nextMode);
+    },
+    [onChangeAdminPanelMode]
+  );
+
+  const startDragMiniWindow = (
+    e: React.PointerEvent<HTMLDivElement>,
+    tabId: AdminTabId
+  ) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    bringMiniToFront(tabId);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = miniPositions[tabId] ?? { x: 40, y: 60 };
+
+    const handleMove = (ev: PointerEvent) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const nextX = Math.min(Math.max(8, orig.x + (ev.clientX - startX)), Math.max(8, vw - 110));
+      const nextY = Math.min(Math.max(8, orig.y + (ev.clientY - startY)), Math.max(8, vh - 60));
+      setMiniPositions((prev) => ({
+        ...prev,
+        [tabId]: { x: nextX, y: nextY },
+      }));
+    };
+
+    const handleUp = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+  };
+
   // Admin Tour Circle & Arrow math
   const tourCfg = adminTourStep ? ADMIN_TOUR_STEPS[adminTourStep] : null;
   const ringRx = targetRect ? Math.min(260, targetRect.width / 2 + 12) : 80;
@@ -433,175 +592,9 @@ export function AdminPanelModal({
     };
   }
 
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="admin-panel-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-[55] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={onClose}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Settings Admin Panel"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[920px] h-[610px] max-h-[90vh] rounded-[16px] border shadow-2xl flex flex-col overflow-hidden ${
-              isDark
-                ? 'bg-[#11141B] border-[#262B38] text-[#F3F4F6]'
-                : 'bg-white border-[#e2e4ea] text-[#202225]'
-            }`}
-          >
-        {/* Top Modal Header */}
-        <div
-          className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${
-            isDark ? 'border-[#242936] bg-[#141821]' : 'border-[#e6e7ec] bg-white'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <RobloxPlusHexIcon className="w-[22px] h-[22px] shrink-0" />
-            <div className="min-w-0">
-              <div className="text-[16px] font-bold leading-tight">Settings</div>
-              <div className={`text-[12px] truncate ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
-                Profile, pricing, friends &amp; license security
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                playTourSound('tap');
-                setActiveTab('account');
-                setAdminTourStep(1);
-              }}
-              className={`inline-flex items-center gap-1.5 text-[12px] font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-[#1B2234] border-[#335FFF]/50 text-[#8FB0FF] hover:bg-[#232D47]'
-                  : 'bg-[#f4f7ff] border-[#dce4ff] text-[#2558FF] hover:bg-[#e8eeff]'
-              }`}
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-              <span>How to Use</span>
-            </button>
-
-            <span className="inline-flex items-center bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] text-[12px] font-semibold px-3 py-1 rounded-full tabular-nums">
-              Key · {formattedTimer}
-            </span>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Settings"
-              className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
-                isDark ? 'text-[#9CA3AF] hover:bg-[#1F2430]' : 'text-[#606266] hover:bg-[#f2f4f5]'
-              }`}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Body: Sidebar + Scrollable Right Pane */}
-        <div className="flex flex-col sm:flex-row flex-1 min-h-0 overflow-hidden">
-          {/* Left Navigation Column */}
-          <aside
-            className={`w-[216px] shrink-0 border-r p-3 space-y-1 overflow-y-auto hidden sm:block ${
-              isDark ? 'border-[#242936] bg-[#0E1117]' : 'border-[#e6e7ec] bg-[#fafafb]'
-            }`}
-          >
-            {(
-              [
-                { id: 'account', label: 'Account', icon: User },
-                { id: 'robux-bonus', label: 'Robux & Bonus', icon: Hexagon },
-                { id: 'key-access', label: 'Key Access', icon: KeyRound },
-                { id: 'friends', label: 'Friends', icon: Users, badge: friends.length },
-                { id: 'auto-gifter', label: 'Auto Gifter', icon: DollarSign },
-                { id: 'model-style', label: 'Model Style', icon: LayoutTemplate },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-[10px] text-[13.5px] font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-[#2558FF] text-white shadow-[0_4px_14px_rgba(37,88,255,0.3)]'
-                      : isDark
-                        ? 'text-[#D1D5DB] hover:bg-[#1B202C]'
-                        : 'text-[#232527] hover:bg-[#eef0f3]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="w-[17px] h-[17px]" strokeWidth={1.9} />
-                    <span>{item.label}</span>
-                  </span>
-                  {'badge' in item && item.badge !== undefined && (
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                        isActive
-                          ? 'bg-white/25 text-white'
-                          : isDark
-                            ? 'bg-[#262C3A] text-[#D1D5DB]'
-                            : 'bg-[#e6e7ec] text-[#606266]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </aside>
-
-          {/* Mobile Tab Bar */}
-          <div
-            className={`sm:hidden border-b px-3 py-2 flex items-center gap-1.5 overflow-x-auto shrink-0 ${
-              isDark ? 'border-[#242936] bg-[#0E1117]' : 'border-[#e6e7ec] bg-[#fafafb]'
-            }`}
-          >
-            {(
-              [
-                { id: 'account', label: 'Account' },
-                { id: 'robux-bonus', label: 'Robux' },
-                { id: 'key-access', label: 'Key' },
-                { id: 'friends', label: `Friends (${friends.length})` },
-                { id: 'auto-gifter', label: 'Auto Gifter' },
-                { id: 'model-style', label: 'Model Style' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`px-3 py-1.5 rounded-[8px] text-[12px] font-semibold whitespace-nowrap cursor-pointer ${
-                  activeTab === t.id
-                    ? 'bg-[#2558FF] text-white'
-                    : isDark
-                      ? 'bg-[#1B202C] text-[#D1D5DB]'
-                      : 'bg-[#f2f4f5] text-[#232527]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Right Pane Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5">
-            {activeTab === 'account' && (
+  const renderTabContent = (tabId: AdminTabId) => (
+    <div className="space-y-5">
+      {tabId === 'account' && (
               <>
                 {/* Top Profile Banner Card */}
                 <div
@@ -618,17 +611,21 @@ export function AdminPanelModal({
                       className="w-[52px] h-[52px] rounded-full object-cover border border-white/60 shadow-xs bg-[#eceef2]"
                     />
                     <div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1">
                         <span className="text-[16px] font-bold">
                           {draftDisplayName || 'flanguh'}
                         </span>
-                        {verifiedBadge && (
-                          <VerifiedBadgeIcon className="w-[22px] h-[22px]" />
-                        )}
-                        {robloxPlusBadge && (
-                          <RobloxPlusHexIcon
-                            className={`w-[21px] h-[21px] ${isDark ? 'invert brightness-200' : ''}`}
-                          />
+                        {(verifiedBadge || robloxPlusBadge) && (
+                          <span className="inline-flex items-center gap-[2px] shrink-0">
+                            {verifiedBadge && (
+                              <VerifiedBadgeIcon className="w-[22px] h-[22px]" />
+                            )}
+                            {robloxPlusBadge && (
+                              <RobloxPlusHexIcon
+                                className={`w-[21px] h-[21px] ${isDark ? 'invert brightness-200' : ''}`}
+                              />
+                            )}
+                          </span>
                         )}
                       </div>
                       <div
@@ -976,7 +973,7 @@ export function AdminPanelModal({
               </>
             )}
 
-            {activeTab === 'robux-bonus' && (
+            {tabId === 'robux-bonus' && (
               <div className="space-y-5">
                 <div>
                   <h3 className="text-[17px] font-bold">Robux &amp; Bonus</h3>
@@ -1046,7 +1043,7 @@ export function AdminPanelModal({
               </div>
             )}
 
-            {activeTab === 'key-access' && (
+            {tabId === 'key-access' && (
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div>
@@ -1347,7 +1344,7 @@ export function AdminPanelModal({
             )}
 
             {/* TAB 4: FRIENDS (Screenshot 3) */}
-            {activeTab === 'friends' && (
+            {tabId === 'friends' && (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
@@ -1423,7 +1420,7 @@ export function AdminPanelModal({
                           : 'border-[#e6e7ec] text-[#606266]'
                       }`}
                     >
-                      No friends added yet. Enter a username above or click Import Friends.
+                      No friends added yet
                     </div>
                   ) : (
                     friends.map((friend) => (
@@ -1519,7 +1516,7 @@ export function AdminPanelModal({
             )}
 
             {/* TAB 5: AUTO GIFTER (Screenshot 4) */}
-            {activeTab === 'auto-gifter' && (
+            {tabId === 'auto-gifter' && (
               <div className="space-y-4">
                 {/* Summary Header Card */}
                 <div
@@ -1934,7 +1931,7 @@ export function AdminPanelModal({
             )}
 
             {/* TAB 6: MODEL STYLE */}
-            {activeTab === 'model-style' && (
+            {tabId === 'model-style' && (
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
@@ -2005,8 +2002,17 @@ export function AdminPanelModal({
                           : 'bg-[#fafafb] border-[#e6e7ec]'
                       }`}
                     >
-                      <div className="w-[34px] h-[34px] rounded-full border-[1.5px] border-[#606266] flex items-center justify-center mb-2">
-                        <Check className="w-4 h-4 text-[#606266]" strokeWidth={2} />
+                      <div
+                        className={`w-[34px] h-[34px] rounded-full border-[1.5px] flex items-center justify-center mb-2 ${
+                          tickColor === 'green' ? 'border-[#16A34A]' : 'border-[#4B5563]'
+                        }`}
+                      >
+                        <Check
+                          className={`w-4 h-4 ${
+                            tickColor === 'green' ? 'text-[#16A34A]' : 'text-[#4B5563]'
+                          }`}
+                          strokeWidth={2}
+                        />
                       </div>
                       <div className="text-[12px] font-medium mb-2.5">You sent 100 Robux</div>
                       <div className="w-full h-[26px] rounded-[7px] bg-[#2558FF] text-white text-[11px] font-bold flex items-center justify-center">
@@ -2069,6 +2075,882 @@ export function AdminPanelModal({
                 </div>
               </div>
             )}
+
+            {/* TAB 7: THEME */}
+            {tabId === 'theme' && (
+              <div className="space-y-6">
+                {/* Light Page Background Color Picker */}
+                <div className="space-y-3.5">
+                  <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div>
+                      <h3 className="text-[17px] font-bold">Theme &amp; Background</h3>
+                      <p
+                        className={`text-[12.5px] mt-0.5 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Replace the default white background with a soft light color across the page.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {pageBgTheme !== 'white' && !isDark && (
+                        <button
+                          type="button"
+                          onClick={() => onChangePageBgTheme('white')}
+                          className={`px-3 py-1.5 rounded-[8px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                            isDark
+                              ? 'bg-[#1F2636] hover:bg-[#2A3347] text-white'
+                              : 'bg-[#eceef2] hover:bg-[#dfe2e8] text-[#202225]'
+                          }`}
+                        >
+                          Reset to White
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onChangeTheme(isDark ? 'light' : 'dark')}
+                        className={`px-3 py-1.5 rounded-[8px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-[#2558FF] text-white'
+                            : 'bg-[#eceef2] hover:bg-[#dfe2e8] text-[#202225]'
+                        }`}
+                      >
+                        {isDark ? 'Switch to Light Mode' : 'Dark Mode'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {PAGE_BG_PRESETS.map((preset) => {
+                      const selected = !isDark && pageBgTheme === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            if (isDark) onChangeTheme('light');
+                            onChangePageBgTheme(preset.id);
+                          }}
+                          className={`rounded-[12px] border-2 p-3 text-left transition-all cursor-pointer flex items-center gap-3 ${
+                            selected
+                              ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_4px_14px_rgba(37,88,255,0.12)]'
+                              : isDark
+                                ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                                : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              backgroundColor: preset.pageBg,
+                              borderColor: preset.borderColor,
+                            }}
+                            className="w-[34px] h-[34px] rounded-[9px] border shrink-0 flex items-center justify-center shadow-xs"
+                          >
+                            {selected && (
+                              <Check className="w-4 h-4 text-[#2558FF]" strokeWidth={2.8} />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-bold leading-tight truncate">
+                              {preset.label}
+                            </div>
+                            <div
+                              className={`text-[11px] mt-0.5 truncate ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              {preset.description}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  className={`border-t ${isDark ? 'border-[#242936]' : 'border-[#e6e7ec]'}`}
+                />
+
+                {/* Sidebar Profile Style Switcher */}
+                <div className="space-y-3.5">
+                  <div>
+                    <h3 className="text-[16px] font-bold">Sidebar Profile Style</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Switch how your profile appears at the top of the left sidebar.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Style 1: Compact Row */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSidebarProfileStyle('compact')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        sidebarProfileStyle === 'compact'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-bold">Compact Row</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            sidebarProfileStyle === 'compact'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {sidebarProfileStyle === 'compact' ? 'Selected' : 'Default'}
+                        </span>
+                      </div>
+
+                      {/* Preview matching screenshot 1 */}
+                      <div
+                        className={`rounded-[10px] border p-3.5 space-y-2.5 ${
+                          isDark
+                            ? 'bg-[#11141B] border-[#2A3142]'
+                            : 'bg-white border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={avatarUrl || '/assets/ui/flanguh-pfp.png'}
+                            alt={displayName}
+                            className="w-[24px] h-[24px] rounded-full object-cover bg-[#eceef2] shrink-0"
+                          />
+                          <span className="flex items-center gap-1 min-w-0">
+                            <span className="text-[13.5px] font-semibold truncate">
+                              {displayName}
+                            </span>
+                            {(verifiedBadge || robloxPlusBadge) && (
+                              <span className="inline-flex items-center gap-[2px] shrink-0">
+                                {verifiedBadge && (
+                                  <VerifiedBadgeIcon className="w-[15px] h-[15px]" />
+                                )}
+                                {robloxPlusBadge && (
+                                  <RobloxPlusHexIcon
+                                    className={`w-[15px] h-[15px] ${
+                                      isDark ? 'invert brightness-200' : ''
+                                    }`}
+                                  />
+                                )}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div
+                          className={`flex items-center gap-2.5 opacity-60 text-[12.5px] ${
+                            isDark ? 'text-[#D1D5DB]' : 'text-[#232527]'
+                          }`}
+                        >
+                          <img
+                            src="/assets/ui/icon-home.png"
+                            alt=""
+                            className={`w-[18px] h-[18px] object-contain ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span>Home</span>
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Style 2: Expanded Username Card */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSidebarProfileStyle('detailed')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        sidebarProfileStyle === 'detailed'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-bold">Expanded Username</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            sidebarProfileStyle === 'detailed'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {sidebarProfileStyle === 'detailed' ? 'Selected' : '2-Line'}
+                        </span>
+                      </div>
+
+                      {/* Preview matching screenshot 2 */}
+                      <div
+                        className={`rounded-[10px] border p-3.5 ${
+                          isDark
+                            ? 'bg-[#11141B] border-[#2A3142]'
+                            : 'bg-white border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={avatarUrl || '/assets/ui/flanguh-pfp.png'}
+                            alt={displayName}
+                            className="w-[42px] h-[42px] rounded-full object-cover bg-[#eceef2] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="text-[14px] font-bold leading-tight truncate">
+                                {displayName}
+                              </span>
+                              {(verifiedBadge || robloxPlusBadge) && (
+                                <span className="inline-flex items-center gap-[2px] shrink-0">
+                                  {verifiedBadge && (
+                                    <VerifiedBadgeIcon className="w-[15px] h-[15px]" />
+                                  )}
+                                  {robloxPlusBadge && (
+                                    <RobloxPlusHexIcon
+                                      className={`w-[15px] h-[15px] ${
+                                        isDark ? 'invert brightness-200' : ''
+                                      }`}
+                                    />
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`text-[12.5px] leading-tight mt-0.5 truncate ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              @{username}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`border-t ${isDark ? 'border-[#242936]' : 'border-[#e6e7ec]'}`}
+                />
+
+                {/* Confirmation Tick Color */}
+                <div className="space-y-3.5">
+                  <div>
+                    <h3 className="text-[16px] font-bold">Confirmation Tick Color</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose whether the checkmark circle on &ldquo;You sent Robux&rdquo; stays black or turns green.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => onChangeTickColor('black')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        tickColor === 'black'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-[42px] h-[42px] rounded-full border-[1.5px] border-[#4B5563] bg-white flex items-center justify-center shrink-0">
+                          <Check className="w-[19px] h-[19px] text-[#4B5563]" strokeWidth={1.9} />
+                        </div>
+                        <div>
+                          <div className="text-[14px] font-bold">Black Tick</div>
+                          <div className={`text-[12px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                            Classic charcoal checkmark
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          tickColor === 'black'
+                            ? 'bg-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {tickColor === 'black' ? 'Selected' : 'Default'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onChangeTickColor('green')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        tickColor === 'green'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-[42px] h-[42px] rounded-full border-[1.5px] border-[#16A34A] bg-white flex items-center justify-center shrink-0">
+                          <Check className="w-[19px] h-[19px] text-[#16A34A]" strokeWidth={1.9} />
+                        </div>
+                        <div>
+                          <div className="text-[14px] font-bold">Green Tick</div>
+                          <div className={`text-[12px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                            Success green checkmark
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          tickColor === 'green'
+                            ? 'bg-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {tickColor === 'green' ? 'Selected' : 'Green'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`border-t ${isDark ? 'border-[#242936]' : 'border-[#e6e7ec]'}`}
+                />
+
+                {/* Marketplace Gift Button Color */}
+                <div className="space-y-3.5">
+                  <div>
+                    <h3 className="text-[16px] font-bold">Marketplace Gift Button</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose whether the Gift button under Add to cart is green or white.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => onChangeGiftButtonColor('green')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer space-y-3 ${
+                        giftButtonColor === 'green'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-bold">Green Button</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            giftButtonColor === 'green'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {giftButtonColor === 'green' ? 'Selected' : 'Default'}
+                        </span>
+                      </div>
+                      <div className="w-full h-[34px] rounded-[8px] bg-[#00B06F] text-white text-[13px] font-bold flex items-center justify-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <span>Gift</span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onChangeGiftButtonColor('white')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer space-y-3 ${
+                        giftButtonColor === 'white'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-bold">White Button</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            giftButtonColor === 'white'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {giftButtonColor === 'white' ? 'Selected' : 'White'}
+                        </span>
+                      </div>
+                      <div className="w-full h-[34px] rounded-[8px] bg-white border border-[#DCE0E8] text-[#202225] text-[13px] font-bold flex items-center justify-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <span>Gift</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {/* TAB 8: MODES */}
+            {tabId === 'modes' && (
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <h3 className="text-[17px] font-bold">Modes</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Switch between the single Admin Panel or break every tab into tiny draggable floating windows.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSwitchAdminPanelMode(
+                        adminPanelMode === 'breakup' ? 'normal' : 'breakup'
+                      )
+                    }
+                    className={`px-4 h-[38px] rounded-[10px] text-[13px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
+                      adminPanelMode === 'breakup'
+                        ? 'bg-[#059669] hover:bg-[#047857] text-white shadow-[0_4px_12px_rgba(5,150,105,0.28)]'
+                        : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white shadow-[0_4px_12px_rgba(37,88,255,0.28)]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                    <span>Admin Panel Breakup</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Normal Admin Panel */}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchAdminPanelMode('normal')}
+                    className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                      adminPanelMode === 'normal'
+                        ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                        : isDark
+                          ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                          : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14.5px] font-bold">Normal Admin Panel</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            adminPanelMode === 'normal'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {adminPanelMode === 'normal' ? 'Selected' : 'Default'}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-[12px] mt-1 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        All settings tabs combined cleanly inside one centered Admin Panel window.
+                      </p>
+                    </div>
+
+                    <div
+                      className={`rounded-[10px] border p-3 flex gap-2 h-[72px] ${
+                        isDark ? 'bg-[#11141B] border-[#2A3142]' : 'bg-[#fafafb] border-[#e6e7ec]'
+                      }`}
+                    >
+                      <div
+                        className={`w-[36px] rounded-[6px] h-full ${
+                          isDark ? 'bg-[#1B2130]' : 'bg-[#e6e8ee]'
+                        }`}
+                      />
+                      <div
+                        className={`flex-1 rounded-[6px] h-full ${
+                          isDark ? 'bg-[#171B24]' : 'bg-white border border-[#e6e7ec]'
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {/* Admin Panel Breakup */}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchAdminPanelMode('breakup')}
+                    className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                      adminPanelMode === 'breakup'
+                        ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                        : isDark
+                          ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                          : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14.5px] font-bold">Admin Panel Breakup</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            adminPanelMode === 'breakup'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {adminPanelMode === 'breakup' ? 'Selected' : 'Mini UIs'}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-[12px] mt-1 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Breaks all tabs into separate tiny draggable floating UIs you can open, close, and scroll up/down/left/right.
+                      </p>
+                    </div>
+
+                    <div
+                      className={`rounded-[10px] border p-2 grid grid-cols-3 gap-1.5 h-[72px] ${
+                        isDark ? 'bg-[#11141B] border-[#2A3142]' : 'bg-[#fafafb] border-[#e6e7ec]'
+                      }`}
+                    >
+                      {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <div
+                          key={i}
+                          className={`rounded-[5px] border flex flex-col overflow-hidden ${
+                            isDark
+                              ? 'bg-[#171B24] border-[#2A3142]'
+                              : 'bg-white border-[#dcdfe6]'
+                          }`}
+                        >
+                          <div className="h-[6px] bg-[#2558FF]/80" />
+                        </div>
+                      ))}
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+    </div>
+  );
+
+  return (
+    <AnimatePresence>
+      {open && adminPanelMode === 'breakup' && (
+        <div
+          key="admin-panel-breakup-layer"
+          className="fixed inset-0 z-[58] pointer-events-none"
+          role="dialog"
+          aria-label="Admin Panel Breakup Windows"
+        >
+          {/* Individual Tiny Draggable Floating Tab Windows */}
+          {ADMIN_TABS.map((tab) => {
+            if (!openMiniTabs[tab.id]) return null;
+            const Icon = tab.icon;
+            const pos = miniPositions[tab.id] ?? { x: 40, y: 60 };
+            const zIndex = 60 + Math.max(0, miniZOrder.indexOf(tab.id));
+
+            return (
+              <div
+                key={tab.id}
+                onMouseDown={() => bringMiniToFront(tab.id)}
+                style={{
+                  left: pos.x,
+                  top: pos.y,
+                  width: MINI_WIN_WIDTH,
+                  height: MINI_WIN_HEIGHT,
+                  zIndex,
+                }}
+                className={`fixed rounded-[12px] border shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex flex-col overflow-hidden pointer-events-auto ${
+                  isDark
+                    ? 'bg-[#11141B] border-[#2D3548] text-[#F3F4F6]'
+                    : 'bg-white border-[#d6d9e2] text-[#202225]'
+                }`}
+              >
+                {/* Draggable Mini Title Bar */}
+                <div
+                  onPointerDown={(e) => startDragMiniWindow(e, tab.id)}
+                  className={`h-[34px] px-2.5 border-b flex items-center justify-between gap-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none ${
+                    isDark
+                      ? 'bg-[#171B24] border-[#242936]'
+                      : 'bg-[#f6f7f9] border-[#e4e6ec]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GripHorizontal
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#6B7280]' : 'text-[#9CA3AF]'
+                      }`}
+                    />
+                    <Icon className="w-3.5 h-3.5 text-[#2558FF] shrink-0" strokeWidth={2.1} />
+                    <span className="text-[12px] font-bold truncate">{tab.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleMiniTab(tab.id)}
+                    aria-label={`Close ${tab.label} mini window`}
+                    className={`p-1 rounded-[6px] transition-colors cursor-pointer shrink-0 ${
+                      isDark
+                        ? 'text-[#9CA3AF] hover:bg-[#242B3A] hover:text-white'
+                        : 'text-[#606266] hover:bg-[#e5e7ec] hover:text-[#202225]'
+                    }`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Tiny 2D Scrollable Body (scroll down/up + left/right) */}
+                <div className="flex-1 overflow-auto mini-window-scroll p-3">
+                  <div className="w-[540px] pb-3">{renderTabContent(tab.id)}</div>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Bottom Floating Dock to Open/Close Any Mini Window or Return to Normal Mode */}
+          <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] pointer-events-auto max-w-[calc(100vw-20px)]">
+            <div
+              className={`rounded-[14px] border px-2.5 py-2 shadow-[0_12px_32px_rgba(0,0,0,0.28)] flex items-center gap-1.5 overflow-x-auto ${
+                isDark
+                  ? 'bg-[#141821]/95 border-[#2C3448] text-[#F3F4F6]'
+                  : 'bg-white/95 border-[#dcdfe8] text-[#202225]'
+              } backdrop-blur-md`}
+            >
+              {ADMIN_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isWinOpen = openMiniTabs[tab.id];
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => toggleMiniTab(tab.id)}
+                    title={isWinOpen ? `Close ${tab.label}` : `Open ${tab.label}`}
+                    className={`px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                      isWinOpen
+                        ? 'bg-[#2558FF] text-white shadow-xs'
+                        : isDark
+                          ? 'bg-[#1D2330] text-[#9CA3AF] hover:text-white'
+                          : 'bg-[#f1f3f6] text-[#606266] hover:text-[#202225]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>{tab.shortLabel}</span>
+                  </button>
+                );
+              })}
+
+              <div
+                className={`w-[1px] h-5 mx-1 shrink-0 ${
+                  isDark ? 'bg-[#2A3142]' : 'bg-[#e2e4ea]'
+                }`}
+              />
+
+              <button
+                type="button"
+                onClick={() => handleSwitchAdminPanelMode('normal')}
+                className={`px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  isDark
+                    ? 'bg-[#22293A] hover:bg-[#2C354B] text-white'
+                    : 'bg-[#eceef2] hover:bg-[#e0e3e9] text-[#202225]'
+                }`}
+              >
+                Normal Mode
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close Admin Panel Breakup"
+                className={`p-1.5 rounded-[8px] transition-colors cursor-pointer shrink-0 ${
+                  isDark
+                    ? 'text-[#9CA3AF] hover:bg-[#242B3A] hover:text-white'
+                    : 'text-[#606266] hover:bg-[#f0f1f4] hover:text-[#202225]'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {open && adminPanelMode === 'normal' && (
+        <motion.div
+          key="admin-panel-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[55] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings Admin Panel"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[920px] h-[610px] max-h-[90vh] rounded-[16px] border shadow-2xl flex flex-col overflow-hidden ${
+              isDark
+                ? 'bg-[#11141B] border-[#262B38] text-[#F3F4F6]'
+                : 'bg-white border-[#e2e4ea] text-[#202225]'
+            }`}
+          >
+        {/* Top Modal Header */}
+        <div
+          className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${
+            isDark ? 'border-[#242936] bg-[#141821]' : 'border-[#e6e7ec] bg-white'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <RobloxPlusHexIcon className="w-[22px] h-[22px] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold leading-tight">Settings</div>
+              <div className={`text-[12px] truncate ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                Profile, pricing, friends &amp; license security
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                playTourSound('tap');
+                setActiveTab('account');
+                setAdminTourStep(1);
+              }}
+              className={`inline-flex items-center gap-1.5 text-[12px] font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                isDark
+                  ? 'bg-[#1B2234] border-[#335FFF]/50 text-[#8FB0FF] hover:bg-[#232D47]'
+                  : 'bg-[#f4f7ff] border-[#dce4ff] text-[#2558FF] hover:bg-[#e8eeff]'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>How to Use</span>
+            </button>
+
+            <span className="inline-flex items-center bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] text-[12px] font-semibold px-3 py-1 rounded-full tabular-nums">
+              Key · {formattedTimer}
+            </span>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Settings"
+              className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
+                isDark ? 'text-[#9CA3AF] hover:bg-[#1F2430]' : 'text-[#606266] hover:bg-[#f2f4f5]'
+              }`}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body: Sidebar + Scrollable Right Pane */}
+        <div className="flex flex-col sm:flex-row flex-1 min-h-0 overflow-hidden">
+          {/* Left Navigation Column */}
+          <aside
+            className={`w-[216px] shrink-0 border-r p-3 space-y-1 overflow-y-auto hidden sm:block ${
+              isDark ? 'border-[#242936] bg-[#0E1117]' : 'border-[#e6e7ec] bg-[#fafafb]'
+            }`}
+          >
+            {ADMIN_TABS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-[10px] text-[13.5px] font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#2558FF] text-white shadow-[0_4px_14px_rgba(37,88,255,0.3)]'
+                      : isDark
+                        ? 'text-[#D1D5DB] hover:bg-[#1B202C]'
+                        : 'text-[#232527] hover:bg-[#eef0f3]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-[17px] h-[17px]" strokeWidth={1.9} />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.id === 'friends' && (
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                        isActive
+                          ? 'bg-white/25 text-white'
+                          : isDark
+                            ? 'bg-[#262C3A] text-[#D1D5DB]'
+                            : 'bg-[#e6e7ec] text-[#606266]'
+                      }`}
+                    >
+                      {friends.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Mobile Tab Bar */}
+          <div
+            className={`sm:hidden border-b px-3 py-2 flex items-center gap-1.5 overflow-x-auto shrink-0 ${
+              isDark ? 'border-[#242936] bg-[#0E1117]' : 'border-[#e6e7ec] bg-[#fafafb]'
+            }`}
+          >
+            {ADMIN_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`px-3 py-1.5 rounded-[8px] text-[12px] font-semibold whitespace-nowrap cursor-pointer ${
+                  activeTab === t.id
+                    ? 'bg-[#2558FF] text-white'
+                    : isDark
+                      ? 'bg-[#1B202C] text-[#D1D5DB]'
+                      : 'bg-[#f2f4f5] text-[#232527]'
+                }`}
+              >
+                {t.id === 'friends' ? `Friends (${friends.length})` : t.shortLabel}
+              </button>
+            ))}
+          </div>
+
+          {/* Right Pane Content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {renderTabContent(activeTab)}
           </div>
         </div>
       </motion.div>

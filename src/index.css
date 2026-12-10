@@ -1,10 +1,128 @@
 @import "tailwindcss";
 
+:root,
+[data-page-bg="white"] {
+  --rblx-page-bg: #ffffff;
+  --rblx-topbar-bg: #f7f7f8;
+  --rblx-topbar-border: #e6e7eb;
+  --rblx-card-bg: #ffffff;
+  --rblx-soft-card-bg: #f7f7f8;
+  --rblx-card-border: #e6e7ec;
+  --rblx-hover-bg: #f5f6f7;
+  --rblx-pill-bg: #edeef1;
+  --rblx-input-bg: #edeef1;
+  --rblx-scroll-track: #f1f1f1;
+}
+
+[data-page-bg="light-blue"] {
+  --rblx-page-bg: #eff6ff;
+  --rblx-topbar-bg: #e3eefe;
+  --rblx-topbar-border: #d3e3fd;
+  --rblx-card-bg: #f7faff;
+  --rblx-soft-card-bg: #e6f0fe;
+  --rblx-card-border: #d3e3fd;
+  --rblx-hover-bg: #e2edfd;
+  --rblx-pill-bg: #dceafe;
+  --rblx-input-bg: #dceafe;
+  --rblx-scroll-track: #e6f0fe;
+}
+
+[data-page-bg="light-red"] {
+  --rblx-page-bg: #fff5f5;
+  --rblx-topbar-bg: #fcebeb;
+  --rblx-topbar-border: #f8d8d8;
+  --rblx-card-bg: #fff9f9;
+  --rblx-soft-card-bg: #fdecec;
+  --rblx-card-border: #f8d8d8;
+  --rblx-hover-bg: #fce8e8;
+  --rblx-pill-bg: #fae1e1;
+  --rblx-input-bg: #fae1e1;
+  --rblx-scroll-track: #fdecec;
+}
+
+[data-page-bg="light-lavender"] {
+  --rblx-page-bg: #f5f3ff;
+  --rblx-topbar-bg: #ece8fe;
+  --rblx-topbar-border: #ddd6fe;
+  --rblx-card-bg: #faf8ff;
+  --rblx-soft-card-bg: #ece8fe;
+  --rblx-card-border: #ddd6fe;
+  --rblx-hover-bg: #eae5fd;
+  --rblx-pill-bg: #e4defe;
+  --rblx-input-bg: #e4defe;
+  --rblx-scroll-track: #ece8fe;
+}
+
+[data-page-bg="light-mint"] {
+  --rblx-page-bg: #f0fdf4;
+  --rblx-topbar-bg: #e3f9eb;
+  --rblx-topbar-border: #c9eed6;
+  --rblx-card-bg: #f7fef9;
+  --rblx-soft-card-bg: #e3f9eb;
+  --rblx-card-border: #c9eed6;
+  --rblx-hover-bg: #dcf7e6;
+  --rblx-pill-bg: #d4f4e0;
+  --rblx-input-bg: #d4f4e0;
+  --rblx-scroll-track: #e3f9eb;
+}
+
+[data-page-bg="light-yellow"] {
+  --rblx-page-bg: #fefce8;
+  --rblx-topbar-bg: #faf5d5;
+  --rblx-topbar-border: #ede4b2;
+  --rblx-card-bg: #fffdf2;
+  --rblx-soft-card-bg: #faf5d5;
+  --rblx-card-border: #ede4b2;
+  --rblx-hover-bg: #f7f1cc;
+  --rblx-pill-bg: #f3ebc0;
+  --rblx-input-bg: #f3ebc0;
+  --rblx-scroll-track: #faf5d5;
+}
+
+[data-page-bg="light-pink"] {
+  --rblx-page-bg: #fdf2f8;
+  --rblx-topbar-bg: #fce7f3;
+  --rblx-topbar-border: #f6cee3;
+  --rblx-card-bg: #fff8fc;
+  --rblx-soft-card-bg: #fce7f3;
+  --rblx-card-border: #f6cee3;
+  --rblx-hover-bg: #fadeef;
+  --rblx-pill-bg: #f9d5ea;
+  --rblx-input-bg: #f9d5ea;
+  --rblx-scroll-track: #fce7f3;
+}
+
+[data-page-bg="light-peach"] {
+  --rblx-page-bg: #fff7ed;
+  --rblx-topbar-bg: #fdecd8;
+  --rblx-topbar-border: #f6d7b6;
+  --rblx-card-bg: #fffbf5;
+  --rblx-soft-card-bg: #fdecd8;
+  --rblx-card-border: #f6d7b6;
+  --rblx-hover-bg: #fce6ce;
+  --rblx-pill-bg: #fae0c3;
+  --rblx-input-bg: #fae0c3;
+  --rblx-scroll-track: #fdecd8;
+}
+
+[data-page-bg="light-aqua"] {
+  --rblx-page-bg: #ecfeff;
+  --rblx-topbar-bg: #dff8fa;
+  --rblx-topbar-border: #c2ecef;
+  --rblx-card-bg: #f5feff;
+  --rblx-soft-card-bg: #dff8fa;
+  --rblx-card-border: #c2ecef;
+  --rblx-hover-bg: #d7f5f8;
+  --rblx-pill-bg: #cef2f6;
+  --rblx-input-bg: #cef2f6;
+  --rblx-scroll-track: #dff8fa;
+}
+
 @layer base {
   html,
   body {
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: #ffffff;
+    background-color: var(--rblx-page-bg);
     color: #232527;
   }
 }
@@ -15,16 +133,40 @@
 }
 
 .roblox-sidebar-scroll::-webkit-scrollbar-track {
-  background: #f1f1f1;
-  border-left: 1px solid #ececee;
+  background: var(--rblx-scroll-track);
+  border-left: 1px solid var(--rblx-topbar-border);
 }
 
 .roblox-sidebar-scroll::-webkit-scrollbar-thumb {
   background: #c1c1c1;
   border-radius: 9999px;
-  border: 3px solid #f1f1f1;
+  border: 3px solid var(--rblx-scroll-track);
 }
 
 .roblox-sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: #a5a5a5;
 }
+
+.mini-window-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 128, 145, 0.55) transparent;
+}
+
+.mini-window-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.mini-window-scroll::-webkit-scrollbar-track {
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.mini-window-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 145, 0.5);
+  border-radius: 9999px;
+}
+
+.mini-window-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 110, 128, 0.78);
+}
+

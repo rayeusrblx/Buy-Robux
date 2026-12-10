@@ -65,7 +65,7 @@ async function fetchBatchAvatarHeadshots(userIds: number[]): Promise<Map<number,
   if (userIds.length === 0) return map;
 
   const missingIds: number[] = [];
-  for (const id of userIds.slice(0, 25)) {
+  for (const id of userIds.slice(0, 50)) {
     const cleanId = Math.trunc(id);
     const cached = getCached(avatarCache, cleanId);
     if (cached) {

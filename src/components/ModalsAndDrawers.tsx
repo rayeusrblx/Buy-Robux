@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Check, Send as SendPlaneIcon, ChevronDown, Monitor, Smartphone } from 'lucide-react';
+import { X, Check, Send as SendPlaneIcon, ChevronDown, Monitor, Smartphone, Info } from 'lucide-react';
 import { ChatThread, FriendRequest, MembershipPlan, RobuxPackage } from '../data/plans';
 import { AdoptMeIconTile, RobloxPlusHexIcon, RobuxCoinIcon } from './RobloxIcons';
 
@@ -264,12 +264,15 @@ export type InfoModalMode =
   | 'help-safety'
   | 'switch-accounts'
   | 'logout'
+  | 'transactions'
+  | 'redeem-codes'
   | null;
 
 export function InfoModal({
   mode,
   displayName = 'flanguh',
   avatarUrl = '/assets/ui/flanguh-pfp.png',
+  robuxBalance = 0,
   colorTheme = 'light',
   onClose,
   onSubscribePlus,
@@ -278,12 +281,15 @@ export function InfoModal({
   mode: InfoModalMode;
   displayName?: string;
   avatarUrl?: string;
+  robuxBalance?: number;
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
   onSubscribePlus: () => void;
   onLogoutConfirm?: () => void;
 }) {
   const [currency, setCurrency] = useState('GBP (£)');
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemMessage, setRedeemMessage] = useState<string | null>(null);
   const isDark = colorTheme === 'dark';
 
   const modalTitle =
@@ -301,7 +307,11 @@ export function InfoModal({
                 ? 'Switch Accounts'
                 : mode === 'logout'
                   ? 'Log Out'
-                  : 'Download Roblox';
+                  : mode === 'transactions'
+                    ? 'My Transactions'
+                    : mode === 'redeem-codes'
+                      ? 'Redeem Roblox Codes'
+                      : 'Download Roblox';
 
   return (
     <ModalBackdrop open={Boolean(mode)} onClose={onClose} title={modalTitle} colorTheme={colorTheme}>
@@ -590,9 +600,103 @@ export function InfoModal({
           </div>
         </div>
       )}
+      {mode === 'transactions' && (
+        <div className="space-y-4 text-[13px]">
+          <div
+            className={`flex items-center justify-between p-3.5 rounded-[10px] border ${
+              isDark ? 'bg-[#11141B] border-[#262B38]' : 'bg-[#F8F9FA] border-[#E5E7EB]'
+            }`}
+          >
+            <div>
+              <div className={`text-[12px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                Current Robux Balance
+              </div>
+              <div className="mt-1 inline-flex items-center gap-1.5">
+                <RobuxCoinIcon
+                  className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                />
+                <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
+                  {robuxBalance.toLocaleString()}
+                </span>
+              </div>
+            </div>
+            <span className="text-[12px] font-semibold text-[#335FFF]">@{displayName}</span>
+          </div>
+
+          <p className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
+            All Robux purchases, gifts, and transfers on this session update your balance instantly.
+          </p>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-[#335FFF] hover:bg-[#274FE0] text-white text-[12.5px] font-bold rounded-[8px] cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'redeem-codes' && (
+        <div className="space-y-4 text-[13px]">
+          <p className={isDark ? 'text-[#D1D5DB]' : 'text-[#393B3D]'}>
+            Enter a Roblox gift card PIN or promo code to apply it to <strong>{displayName}</strong>.
+          </p>
+          <input
+            type="text"
+            value={redeemCode}
+            onChange={(e) => {
+              setRedeemCode(e.target.value);
+              setRedeemMessage(null);
+            }}
+            placeholder="Enter code (e.g. RBX-1234-5678)"
+            className={`w-full h-[40px] px-3 rounded-[9px] border text-[13.5px] focus:outline-none focus:border-[#335FFF] ${
+              isDark
+                ? 'bg-[#11141B] border-[#2A3142] text-white'
+                : 'bg-white border-[#D4D7DD] text-[#202225]'
+            }`}
+          />
+          {redeemMessage && (
+            <div className="text-[12.5px] font-semibold text-[#10B981]">{redeemMessage}</div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className={`px-4 py-2 text-[12.5px] font-semibold rounded-[8px] cursor-pointer ${
+                isDark
+                  ? 'bg-[#222836] hover:bg-[#2C3344] text-white'
+                  : 'bg-[#f2f4f5] hover:bg-[#e5e7eb] text-[#232527]'
+              }`}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!redeemCode.trim()) return;
+                setRedeemMessage(`Code "${redeemCode.trim().toUpperCase()}" submitted!`);
+                setRedeemCode('');
+              }}
+              className="px-4 py-2 bg-[#335FFF] hover:bg-[#274FE0] text-white text-[12.5px] font-bold rounded-[8px] cursor-pointer"
+            >
+              Redeem
+            </button>
+          </div>
+        </div>
+      )}
     </ModalBackdrop>
   );
 }
+
+type QuickPayStep = 'quick-pay' | 'working' | 'success';
+
+const SAVED_PAYMENT_METHODS = [
+  { id: 'visa-7236', brand: 'VISA', last4: '7236', exp: '06/28' },
+  { id: 'mc-4910', brand: 'MC', last4: '4910', exp: '11/27' },
+];
 
 export function BuyRobuxPackageModal({
   pkg,
@@ -605,65 +709,468 @@ export function BuyRobuxPackageModal({
   onClose: () => void;
   onConfirm: (pkg: RobuxPackage) => void;
 }) {
+  const [step, setStep] = useState<QuickPayStep>('quick-pay');
+  const [paymentIdx, setPaymentIdx] = useState(0);
+  const [isHoldingPay, setIsHoldingPay] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+
+  const holdRafRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number | null>(null);
+  const workingTimerRef = useRef<number | null>(null);
+
   const isDark = colorTheme === 'dark';
+  const open = Boolean(pkg);
+
+  const cancelHoldPay = () => {
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
+    holdStartRef.current = null;
+    setIsHoldingPay(false);
+    setHoldProgress(0);
+  };
+
+  useEffect(() => {
+    cancelHoldPay();
+    if (workingTimerRef.current !== null) {
+      window.clearTimeout(workingTimerRef.current);
+      workingTimerRef.current = null;
+    }
+    if (open) {
+      setStep('quick-pay');
+    }
+  }, [open, pkg?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (holdRafRef.current !== null) {
+        window.cancelAnimationFrame(holdRafRef.current);
+      }
+      if (workingTimerRef.current !== null) {
+        window.clearTimeout(workingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const startWorkingPhase = () => {
+    cancelHoldPay();
+    setStep('working');
+    if (workingTimerRef.current !== null) {
+      window.clearTimeout(workingTimerRef.current);
+    }
+    workingTimerRef.current = window.setTimeout(() => {
+      workingTimerRef.current = null;
+      setStep('success');
+    }, 3000);
+  };
+
+  const HOLD_DURATION_MS = 3000;
+
+  const startHoldPay = () => {
+    if (!pkg || step !== 'quick-pay' || isHoldingPay) return;
+    cancelHoldPay();
+    setIsHoldingPay(true);
+    holdStartRef.current = performance.now();
+
+    const tick = (now: number) => {
+      if (holdStartRef.current === null) return;
+      const elapsed = now - holdStartRef.current;
+      const ratio = Math.min(1, elapsed / HOLD_DURATION_MS);
+      setHoldProgress(ratio);
+
+      if (ratio >= 1) {
+        startWorkingPhase();
+        return;
+      }
+      holdRafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    holdRafRef.current = window.requestAnimationFrame(tick);
+  };
+
+  const activePayment = SAVED_PAYMENT_METHODS[paymentIdx % SAVED_PAYMENT_METHODS.length];
+  const currencySymbol = pkg?.price.match(/^[^\d]+/)?.[0] || '£';
 
   return (
-    <ModalBackdrop open={Boolean(pkg)} onClose={onClose} title="Buy Robux" colorTheme={colorTheme}>
+    <AnimatePresence>
       {pkg && (
-        <div className="space-y-4 text-[13px]">
-          <div
-            className={`flex items-center justify-between p-3.5 rounded-[10px] border ${
-              isDark ? 'bg-[#11141B] border-[#262B38]' : 'bg-[#f7f7f8] border-[#e6e7ec]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <RobuxCoinIcon className="w-6 h-6" />
-              <div>
-                <div
-                  className={`font-['Montserrat',sans-serif] text-[17px] font-bold ${
-                    isDark ? 'text-white' : 'text-[#202225]'
-                  }`}
-                >
-                  {pkg.amount.toLocaleString()} Robux
+        <motion.div
+          key="quick-pay-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => {
+            if (step === 'quick-pay') onClose();
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            step === 'quick-pay'
+              ? 'Quick Pay'
+              : step === 'working'
+                ? 'Processing payment'
+                : 'Purchase successful'
+          }
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <AnimatePresence mode="wait">
+            {step === 'quick-pay' && (
+              <motion.div
+                key="quick-pay-card"
+                initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-[500px] rounded-[14px] border shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+                  isDark
+                    ? 'bg-[#171B24] border-[#2A3142] text-[#F3F4F6]'
+                    : 'bg-white border-[#dcdfe6] text-[#202225]'
+                }`}
+              >
+                {/* Header */}
+                <div className="px-6 pt-5 pb-3 flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold tracking-[-0.015em]">Quick Pay</h3>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close Quick Pay"
+                    className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-[#9CA3AF] hover:bg-[#222836] hover:text-white'
+                        : 'text-[#606266] hover:bg-[#f2f4f5] hover:text-[#202225]'
+                    }`}
+                  >
+                    <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                  </button>
                 </div>
-                <div className={`text-[12px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
-                  Includes {pkg.bonusText} bonus
-                </div>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-[11.5px] text-[#6b6e75] line-through tabular-nums">
-                {pkg.originalAmount.toLocaleString()}
-              </div>
-              <div className={`text-[15px] font-bold tabular-nums ${isDark ? 'text-white' : 'text-[#202225]'}`}>
-                {pkg.price}
-              </div>
-            </div>
-          </div>
 
-          <div className="flex justify-end gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`px-4 py-2 text-[12.5px] font-semibold rounded-[8px] cursor-pointer ${
-                isDark
-                  ? 'bg-[#222836] hover:bg-[#2C3344] text-white'
-                  : 'bg-[#f2f4f5] hover:bg-[#e5e7eb] text-[#232527]'
-              }`}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => onConfirm(pkg)}
-              className="px-4 py-2 bg-[#3a65ff] hover:bg-[#2c54e6] text-white text-[12.5px] font-bold rounded-[8px] cursor-pointer"
-            >
-              Pay {pkg.price}
-            </button>
-          </div>
-        </div>
+                {/* Robux Package Summary (no bonus item) */}
+                <div className="px-6 pb-5">
+                  <div className="flex items-center gap-3.5 py-2.5">
+                    <RobuxCoinIcon
+                      className={`w-[36px] h-[36px] shrink-0 ${
+                        isDark ? 'invert brightness-200' : ''
+                      }`}
+                    />
+                    <div>
+                      <div className="font-['Montserrat',sans-serif] text-[20px] font-bold leading-tight">
+                        {pkg.amount.toLocaleString()} Robux
+                      </div>
+                      <div
+                        className={`text-[14px] font-medium mt-0.5 tabular-nums ${
+                          isDark ? 'text-[#D1D5DB]' : 'text-[#202225]'
+                        }`}
+                      >
+                        {pkg.price}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Subtotal / Tax Breakdown */}
+                  <div
+                    className={`mt-2 pt-3 pb-3 border-t border-b space-y-1.5 text-[13.5px] ${
+                      isDark ? 'border-[#262C3B]' : 'border-[#e5e7eb]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className={isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'}>Subtotal</span>
+                      <span className="tabular-nums">{pkg.price}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`inline-flex items-center gap-1.5 ${
+                          isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'
+                        }`}
+                      >
+                        <span>Tax</span>
+                        <Info className="w-3.5 h-3.5 text-[#8e9297]" />
+                      </span>
+                      <span className="tabular-nums">{currencySymbol}0.00</span>
+                    </div>
+                  </div>
+
+                  {/* Total due */}
+                  <div className="py-3 flex items-center justify-between text-[14.5px] font-bold">
+                    <span>Total due</span>
+                    <span className="tabular-nums">{pkg.price}</span>
+                  </div>
+
+                  {/* Saved Payment Method Selector */}
+                  <div className="mt-1 space-y-2">
+                    <div className={`text-[13px] ${isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'}`}>
+                      The amount will be charged to:
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentIdx((i) => i + 1)}
+                      className={`w-full h-[46px] px-3.5 rounded-[10px] border flex items-center justify-between transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#11141B] border-[#323A4D] hover:border-[#4D77FF]'
+                          : 'bg-white border-[#8e9297] hover:border-[#202225]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 text-[14px]">
+                        <span className="px-2 py-0.5 rounded-[4px] border border-[#d6dce8] bg-[#f7f9fc] text-[#1A1F71] text-[10.5px] font-extrabold italic tracking-tight">
+                          {activePayment.brand}
+                        </span>
+                        <span className="font-semibold tracking-wider tabular-nums">
+                          ****{activePayment.last4}
+                        </span>
+                        <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
+                          Exp: {activePayment.exp}
+                        </span>
+                      </div>
+                      <ChevronDown
+                        className={`w-4 h-4 ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentIdx((i) => i + 1)}
+                      className="text-[13px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                    >
+                      Use a different payment method
+                    </button>
+                  </div>
+
+                  {/* Legal Notice */}
+                  <p
+                    className={`mt-3.5 text-[10.5px] leading-[1.4] ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#393b3d]'
+                    }`}
+                  >
+                    I agree I am purchasing a limited license to access the product governed by the{' '}
+                    <span className="font-semibold underline">Terms of the License</span>. By
+                    purchasing Robux, you agree to our{' '}
+                    <span className="font-semibold underline">Terms of Use</span>, including the
+                    arbitration clause and revocation policy, and our{' '}
+                    <span className="font-semibold underline">Privacy Policy</span>. You can delete
+                    your saved payment information anytime from the{' '}
+                    <span className="font-semibold underline">Billing Settings</span> page. Your
+                    payment information will be stored by Stripe, Inc. By submitting payment
+                    information, you agree to{' '}
+                    <span className="font-semibold underline">Stripe Terms of Use</span> and{' '}
+                    <span className="font-semibold underline">Privacy Policy</span>.
+                  </p>
+
+                  {/* Action Buttons: Pay Now (Hold) & Cancel */}
+                  <div className="mt-5 flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 && e.pointerType === 'mouse') return;
+                        startHoldPay();
+                      }}
+                      onPointerUp={cancelHoldPay}
+                      onPointerLeave={cancelHoldPay}
+                      onPointerCancel={cancelHoldPay}
+                      onKeyDown={(e) => {
+                        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                          e.preventDefault();
+                          startHoldPay();
+                        }
+                      }}
+                      onKeyUp={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          cancelHoldPay();
+                        }
+                      }}
+                      onBlur={cancelHoldPay}
+                      className={`relative overflow-hidden h-[40px] min-w-[152px] px-5 rounded-[8px] text-[14px] font-bold text-white transition-colors select-none touch-none cursor-pointer ${
+                        isHoldingPay ? 'bg-[#193BB8]' : 'bg-[#2558FF] hover:bg-[#1E4BE0]'
+                      }`}
+                    >
+                      {isHoldingPay && (
+                        <span
+                          aria-hidden="true"
+                          style={{ width: `${Math.round(holdProgress * 1000) / 10}%` }}
+                          className="absolute inset-y-0 left-0 bg-[#3B76FF] pointer-events-none"
+                        />
+                      )}
+                      <span className="relative z-10 whitespace-nowrap">
+                        {isHoldingPay
+                          ? `Holding... ${Math.max(1, Math.ceil((1 - holdProgress) * 3))}s`
+                          : 'Pay Now (Hold)'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className={`h-[40px] px-6 rounded-[8px] text-[14px] font-semibold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#262C3A] hover:bg-[#323A4D] text-white'
+                          : 'bg-[#e3e5e8] hover:bg-[#d6d8dd] text-[#202225]'
+                      }`}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* STEP 2: Cool See-Through Frosted Glass Working... Modal with Black Spinning Circle */}
+            {step === 'working' && (
+              <motion.div
+                key="quick-pay-working"
+                initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                onClick={(e) => e.stopPropagation()}
+                className={`relative w-full max-w-[360px] rounded-[16px] border px-7 py-6 overflow-hidden backdrop-blur-2xl ${
+                  isDark
+                    ? 'bg-[#111520]/55 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                    : 'bg-white/55 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                }`}
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
+                />
+
+                <div className="flex items-center gap-5">
+                  {/* Multi-layered actually-spinning black orb ring */}
+                  <div className="relative w-[48px] h-[48px] shrink-0 flex items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      className={`absolute inset-0 rounded-full blur-[6px] ${
+                        isDark ? 'bg-white/15' : 'bg-black/10'
+                      }`}
+                    />
+                    <motion.svg
+                      viewBox="0 0 48 48"
+                      className="w-[46px] h-[46px]"
+                      animate={{ rotate: 360 }}
+                      transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
+                    >
+                      <circle
+                        cx="24"
+                        cy="24"
+                        r="19"
+                        fill="none"
+                        stroke={isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,18,20,0.12)'}
+                        strokeWidth="4.2"
+                      />
+                      <circle
+                        cx="24"
+                        cy="24"
+                        r="19"
+                        fill="none"
+                        stroke={isDark ? '#0B0C0E' : '#111214'}
+                        strokeWidth="4.4"
+                        strokeLinecap="round"
+                        strokeDasharray="82 40"
+                      />
+                    </motion.svg>
+                    <motion.svg
+                      viewBox="0 0 48 48"
+                      className="absolute inset-0 w-[46px] h-[46px]"
+                      animate={{ rotate: -360 }}
+                      transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
+                    >
+                      <circle
+                        cx="24"
+                        cy="24"
+                        r="12"
+                        fill="none"
+                        stroke={isDark ? 'rgba(255,255,255,0.35)' : 'rgba(17,18,20,0.45)'}
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeDasharray="24 52"
+                      />
+                    </motion.svg>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[17px] font-bold tracking-[-0.015em]">Working...</div>
+                    <div
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-white/70' : 'text-[#202225]/70'
+                      }`}
+                    >
+                      Confirming {pkg.amount.toLocaleString()} Robux
+                    </div>
+                  </div>
+                </div>
+
+                {/* Smooth 3-second glass bottom progress accent */}
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 3, ease: 'linear' }}
+                  style={{ transformOrigin: 'left' }}
+                  className={`absolute bottom-0 left-0 right-0 h-[3px] ${
+                    isDark ? 'bg-black/75' : 'bg-[#111214]/80'
+                  }`}
+                />
+              </motion.div>
+            )}
+
+            {/* STEP 3: Cool Transparent Frosted Glass Success Modal with Blue "Okay" Button */}
+            {step === 'success' && (
+              <motion.div
+                key="quick-pay-success"
+                initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                onClick={(e) => e.stopPropagation()}
+                className={`relative w-full max-w-[390px] rounded-[16px] border px-6 py-5 overflow-hidden backdrop-blur-2xl ${
+                  isDark
+                    ? 'bg-[#111520]/58 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                    : 'bg-white/58 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                }`}
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
+                />
+
+                <div className="flex items-start gap-3.5">
+                  <div className="w-[38px] h-[38px] rounded-full bg-[#2558FF]/15 border border-[#2558FF]/35 flex items-center justify-center shrink-0 mt-0.5">
+                    <Check className="w-[19px] h-[19px] text-[#2558FF]" strokeWidth={2.6} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[15.5px] font-semibold leading-snug">
+                      Purchase successful, your product will be delivered shortly.
+                    </p>
+                    <div
+                      className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
+                        isDark ? 'bg-white/10 text-white' : 'bg-black/6 text-[#111214]'
+                      }`}
+                    >
+                      <RobuxCoinIcon
+                        className={`w-[14px] h-[14px] ${isDark ? 'invert brightness-200' : ''}`}
+                      />
+                      <span>+{pkg.amount.toLocaleString()} Robux</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onConfirm(pkg)}
+                    className="w-full sm:w-auto min-w-[118px] h-[40px] px-7 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_6px_18px_rgba(37,88,255,0.34)] transition-colors cursor-pointer"
+                  >
+                    Okay
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       )}
-    </ModalBackdrop>
+    </AnimatePresence>
   );
 }
 

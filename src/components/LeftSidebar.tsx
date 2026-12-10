@@ -1,4 +1,5 @@
 import React from 'react';
+import { SidebarProfileStyle } from '../data/themes';
 import { RobloxPlusHexIcon, SpaceSidebarPeek, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
 
 export type SidebarNavId =
@@ -21,9 +22,11 @@ interface LeftSidebarProps {
   friendRequestCount: number;
   onSubscribeClick: () => void;
   displayName: string;
+  username: string;
   avatarUrl: string;
   verifiedBadge: boolean;
   robloxPlusBadge: boolean;
+  sidebarProfileStyle?: SidebarProfileStyle;
   colorTheme: 'light' | 'dark';
 }
 
@@ -48,9 +51,11 @@ export function LeftSidebar({
   friendRequestCount,
   onSubscribeClick,
   displayName,
+  username,
   avatarUrl,
   verifiedBadge,
   robloxPlusBadge,
+  sidebarProfileStyle = 'compact',
   colorTheme,
 }: LeftSidebarProps) {
   const isDark = colorTheme === 'dark';
@@ -59,35 +64,83 @@ export function LeftSidebar({
     <aside
       aria-label="Sidebar navigation"
       className={`w-[244px] lg:w-[274px] shrink-0 h-[calc(100vh-40px)] overflow-y-scroll roblox-sidebar-scroll flex flex-col justify-between select-none transition-colors ${
-        isDark ? 'bg-[#11141B] text-[#F3F4F6]' : 'bg-white text-[#232527]'
+        isDark ? 'bg-[#11141B] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
       <div className="pt-[14px] px-4 pb-2">
         {/* User row */}
-        <button
-          type="button"
-          onClick={() => onSelectNav('profile')}
-          className={`w-full h-[42px] flex items-center gap-2.5 px-2.5 mb-[6px] rounded-[8px] transition-colors cursor-pointer text-left ${
-            isDark ? 'hover:bg-[#1B202C]' : 'hover:bg-[#f5f6f7]'
-          }`}
-        >
-          <UserAvatar size={24} src={avatarUrl} alt={displayName} />
-          <span
-            className={`text-[14.5px] font-semibold truncate ${
-              isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+        {sidebarProfileStyle === 'detailed' ? (
+          <button
+            type="button"
+            onClick={() => onSelectNav('profile')}
+            className={`w-full flex items-center gap-3 px-2.5 py-2 mb-[8px] rounded-[10px] transition-colors cursor-pointer text-left ${
+              isDark ? 'hover:bg-[#1B202C]' : 'hover:bg-[var(--rblx-hover-bg)]'
             }`}
           >
-            {displayName}
-          </span>
-          {verifiedBadge && (
-            <VerifiedBadgeIcon className="w-[18px] h-[18px]" />
-          )}
-          {robloxPlusBadge && (
-            <RobloxPlusHexIcon
-              className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
-            />
-          )}
-        </button>
+            <UserAvatar size={44} src={avatarUrl} alt={displayName} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0">
+                <span
+                  className={`text-[15px] font-bold leading-tight truncate ${
+                    isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                  }`}
+                >
+                  {displayName}
+                </span>
+                {(verifiedBadge || robloxPlusBadge) && (
+                  <span className="inline-flex items-center gap-[2px] shrink-0">
+                    {verifiedBadge && (
+                      <VerifiedBadgeIcon className="w-[17px] h-[17px]" />
+                    )}
+                    {robloxPlusBadge && (
+                      <RobloxPlusHexIcon
+                        className={`w-[17px] h-[17px] ${isDark ? 'invert brightness-200' : ''}`}
+                      />
+                    )}
+                  </span>
+                )}
+              </div>
+              <div
+                className={`text-[13px] leading-tight truncate mt-0.5 ${
+                  isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                }`}
+              >
+                @{username}
+              </div>
+            </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onSelectNav('profile')}
+            className={`w-full h-[42px] flex items-center gap-2.5 px-2.5 mb-[6px] rounded-[8px] transition-colors cursor-pointer text-left ${
+              isDark ? 'hover:bg-[#1B202C]' : 'hover:bg-[var(--rblx-hover-bg)]'
+            }`}
+          >
+            <UserAvatar size={24} src={avatarUrl} alt={displayName} />
+            <span className="flex items-center gap-1 min-w-0">
+              <span
+                className={`text-[14.5px] font-semibold truncate ${
+                  isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                }`}
+              >
+                {displayName}
+              </span>
+              {(verifiedBadge || robloxPlusBadge) && (
+                <span className="inline-flex items-center gap-[2px] shrink-0">
+                  {verifiedBadge && (
+                    <VerifiedBadgeIcon className="w-[18px] h-[18px]" />
+                  )}
+                  {robloxPlusBadge && (
+                    <RobloxPlusHexIcon
+                      className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                    />
+                  )}
+                </span>
+              )}
+            </span>
+          </button>
+        )}
 
         {/* Primary vertical nav list */}
         <nav>
@@ -104,8 +157,8 @@ export function LeftSidebar({
                       ? 'bg-[#1F2533] font-semibold text-white'
                       : 'hover:bg-[#1B202C] font-medium text-[#E5E7EB]'
                     : isExplicitNonDefault
-                      ? 'bg-[#f2f4f5] font-semibold text-[#111213]'
-                      : 'hover:bg-[#f5f6f7] font-medium text-[#232527]'
+                      ? 'bg-[var(--rblx-pill-bg)] font-semibold text-[#111213]'
+                      : 'hover:bg-[var(--rblx-hover-bg)] font-medium text-[#232527]'
                 }`}
               >
                 <span className="flex items-center gap-3.5 min-w-0">
@@ -132,10 +185,10 @@ export function LeftSidebar({
 
         {/* Promo card */}
         <div
-          className={`mt-3 border rounded-[10px] p-3.5 ${
+          className={`mt-3 border rounded-[10px] p-3.5 transition-colors ${
             isDark
               ? 'bg-[#171B24] border-[#262B38]'
-              : 'bg-[#f6f6f8] border-[#dcdde3]'
+              : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
           }`}
         >
           <img

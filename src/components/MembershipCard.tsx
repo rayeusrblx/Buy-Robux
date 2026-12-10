@@ -29,7 +29,9 @@ export function MembershipCard({
   return (
     <div
       className={`border rounded-[10px] p-4 flex flex-col justify-between min-h-[276px] transition-colors ${
-        isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-[#f7f7f8] border-[#ededf0]'
+        isDark
+          ? 'bg-[#171B24] border-[#262B38]'
+          : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
       }`}
     >
       {/* Header row: Plan name & price */}

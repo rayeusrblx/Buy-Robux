@@ -1,0 +1,713 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Check, Gift, Search, X } from 'lucide-react';
+import { AdminFriend, formatRobuxDisplay } from './AdminPanelModal';
+import { MarketplaceItem } from './MarketplaceView';
+import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+
+interface GiftRecipient {
+  id: number | null;
+  displayName: string;
+  username: string;
+  avatarUrl?: string;
+  avatarColor?: string;
+  hasVerifiedBadge: boolean;
+}
+
+interface SearchApiPerson {
+  id: number;
+  username: string;
+  displayName: string;
+  hasVerifiedBadge: boolean;
+  avatarUrl: string | null;
+}
+
+type GiftModalStep = 'pick-recipient' | 'confirm-gift' | 'success';
+
+interface GiftItemModalProps {
+  open: boolean;
+  item: MarketplaceItem | null;
+  robuxBalance: number;
+  compactBalance: boolean;
+  friends: AdminFriend[];
+  colorTheme?: 'light' | 'dark';
+  onClose: () => void;
+  onSendGift: (item: MarketplaceItem, recipientUsername: string) => void;
+}
+
+export function GiftItemModal({
+  open,
+  item,
+  robuxBalance,
+  compactBalance,
+  friends,
+  colorTheme = 'light',
+  onClose,
+  onSendGift,
+}: GiftItemModalProps) {
+  const [step, setStep] = useState<GiftModalStep>('pick-recipient');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchResults, setSearchResults] = useState<SearchApiPerson[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedRecipient, setSelectedRecipient] = useState<GiftRecipient | null>(null);
+  const [remainingBalanceSnapshot, setRemainingBalanceSnapshot] = useState(robuxBalance);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const [isHoldingGift, setIsHoldingGift] = useState(false);
+
+  const holdRafRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number | null>(null);
+
+  const isDark = colorTheme === 'dark';
+
+  const cancelHoldGift = () => {
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
+    holdStartRef.current = null;
+    setIsHoldingGift(false);
+    setHoldProgress(0);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      cancelHoldGift();
+      return;
+    }
+    cancelHoldGift();
+    setStep('pick-recipient');
+    setSearchQuery('');
+    setSearchResults([]);
+    setSelectedRecipient(null);
+    setRemainingBalanceSnapshot(robuxBalance);
+  }, [open, item?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (holdRafRef.current !== null) {
+        window.cancelAnimationFrame(holdRafRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open || step !== 'pick-recipient') return;
+    const trimmed = searchQuery.replace(/^@/, '').trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    setIsSearching(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (/^\d+$/.test(trimmed)) {
+          const resp = await fetch(`/api/roblox/user?query=${encodeURIComponent(trimmed)}`, {
+            signal: controller.signal,
+          });
+          if (!cancelled && resp.ok) {
+            const u = (await resp.json()) as SearchApiPerson;
+            setSearchResults([u]);
+            setIsSearching(false);
+            return;
+          }
+        }
+
+        const resp = await fetch(`/api/roblox/search?query=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        });
+        if (!cancelled && resp.ok) {
+          const json = (await resp.json()) as { data?: SearchApiPerson[] };
+          const list = json.data ?? [];
+          if (list.length > 0) {
+            setSearchResults(list);
+            setIsSearching(false);
+            return;
+          }
+        }
+
+        const fallbackResp = await fetch(
+          `/api/roblox/user?query=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!cancelled && fallbackResp.ok) {
+          const u = (await fallbackResp.json()) as SearchApiPerson;
+          setSearchResults([u]);
+        } else if (!cancelled) {
+          setSearchResults([]);
+        }
+      } catch {
+        if (!cancelled && !controller.signal.aborted) {
+          setSearchResults([]);
+        }
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 360);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [open, step, searchQuery]);
+
+  if (!item) return null;
+
+  const canAfford = robuxBalance >= item.price;
+  const headerBalance = step === 'success' ? remainingBalanceSnapshot : robuxBalance;
+
+  const handleSelectFriend = (friend: AdminFriend) => {
+    const numericId = friend.id.replace(/^f-/, '');
+    setSelectedRecipient({
+      id: /^\d+$/.test(numericId) ? Number(numericId) : null,
+      displayName: friend.displayName,
+      username: friend.username,
+      avatarUrl: friend.avatarUrl,
+      avatarColor: friend.avatarColor,
+      hasVerifiedBadge: false,
+    });
+    setStep('confirm-gift');
+  };
+
+  const handleSelectSearchPerson = (person: SearchApiPerson) => {
+    setSelectedRecipient({
+      id: person.id,
+      displayName: person.displayName,
+      username: person.username,
+      avatarUrl: person.avatarUrl ?? undefined,
+      hasVerifiedBadge: person.hasVerifiedBadge,
+    });
+    setStep('confirm-gift');
+  };
+
+  const handleConfirmSendGift = () => {
+    if (!selectedRecipient || !canAfford) return;
+    cancelHoldGift();
+    const nextBalance = Math.max(0, robuxBalance - item.price);
+    setRemainingBalanceSnapshot(nextBalance);
+    onSendGift(item, selectedRecipient.username);
+    setStep('success');
+  };
+
+  const HOLD_DURATION_MS = 3000;
+
+  const startHoldGift = () => {
+    if (!selectedRecipient || !canAfford || isHoldingGift) return;
+    cancelHoldGift();
+    setIsHoldingGift(true);
+    holdStartRef.current = performance.now();
+
+    const tick = (now: number) => {
+      if (holdStartRef.current === null) return;
+      const elapsed = now - holdStartRef.current;
+      const ratio = Math.min(1, elapsed / HOLD_DURATION_MS);
+      setHoldProgress(ratio);
+
+      if (ratio >= 1) {
+        handleConfirmSendGift();
+        return;
+      }
+      holdRafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    holdRafRef.current = window.requestAnimationFrame(tick);
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="gift-item-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1.5px] flex items-center justify-center p-4"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Gift Item"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[465px] rounded-[18px] shadow-[0_24px_60px_rgba(0,0,0,0.24)] overflow-hidden transition-colors ${
+              isDark
+                ? 'bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
+                : 'bg-white text-[#202225]'
+            }`}
+          >
+            {/* Modal Header */}
+            <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Gift
+                  className={`w-[22px] h-[22px] ${isDark ? 'text-white' : 'text-[#202225]'}`}
+                  strokeWidth={2}
+                />
+                <h2 className="text-[19px] font-bold tracking-[-0.015em]">Gift Item</h2>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-1.5">
+                  <RobuxCoinIcon
+                    className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                  />
+                  <span className="font-['Montserrat',sans-serif] text-[15px] font-bold tabular-nums">
+                    {formatRobuxDisplay(headerBalance, compactBalance)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Gift Item"
+                  className={`w-[30px] h-[30px] rounded-[8px] flex items-center justify-center transition-colors cursor-pointer ${
+                    isDark
+                      ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
+                      : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
+                  }`}
+                >
+                  <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+
+            <AnimatePresence mode="wait">
+              {/* STEP 1: Select Recipient (Friends or Directory Search) */}
+              {step === 'pick-recipient' && (
+                <motion.div
+                  key="gift-step-pick"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -10 }}
+                  transition={{ duration: 0.15 }}
+                  className="px-6 pb-6 pt-1"
+                >
+                  {/* Item Preview Banner */}
+                  <div
+                    className={`rounded-[12px] p-3 flex items-center gap-3 ${
+                      isDark ? 'bg-[#11141B]' : 'bg-[#f7f7f8]'
+                    }`}
+                  >
+                    <div
+                      className={`w-[50px] h-[50px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
+                        isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                      }`}
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="max-w-full max-h-full object-contain"
+                        draggable={false}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold truncate">{item.name}</div>
+                      <div className="mt-0.5 inline-flex items-center gap-1.5">
+                        <RobuxCoinIcon
+                          className={`w-[15px] h-[15px] ${
+                            isDark ? 'invert brightness-200' : ''
+                          }`}
+                        />
+                        <span className="font-['Montserrat',sans-serif] text-[14px] font-bold tabular-nums">
+                          {item.price === 0 ? 'Free' : item.price.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Search Input Pill */}
+                  <div
+                    className={`mt-3.5 h-[44px] rounded-full px-4 flex items-center gap-2.5 transition-all ${
+                      searchFocused
+                        ? isDark
+                          ? 'border-[2px] border-[#3B68FF] bg-[#11141B]'
+                          : 'border-[2px] border-[#335FFF] bg-white'
+                        : isDark
+                          ? 'border border-[#2D3548] bg-[#11141B]'
+                          : 'border border-[#dcdde3] bg-white'
+                    }`}
+                  >
+                    <Search
+                      className={`w-[18px] h-[18px] shrink-0 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                      strokeWidth={2}
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      spellCheck={false}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setSearchFocused(false)}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search friend or Roblox username"
+                      aria-label="Search friend or Roblox username"
+                      className={`w-full bg-transparent text-[14.5px] focus:outline-none ${
+                        isDark
+                          ? 'text-white placeholder-[#9CA3AF]'
+                          : 'text-[#202225] placeholder-[#606266]'
+                      }`}
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className={`p-1 rounded-full cursor-pointer ${
+                          isDark
+                            ? 'text-[#9CA3AF] hover:text-white'
+                            : 'text-[#606266] hover:text-[#202225]'
+                        }`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Friends Header */}
+                  <div className="mt-4">
+                    <div className="text-[15.5px] font-bold mb-2">
+                      Select Recipient ({friends.length}{' '}
+                      {friends.length === 1 ? 'Friend' : 'Friends'})
+                    </div>
+
+                    {!searchQuery.trim() ? (
+                      friends.length === 0 ? (
+                        <div
+                          className={`py-7 px-4 text-center rounded-[12px] border text-[13px] ${
+                            isDark
+                              ? 'border-[#262B38] text-[#9CA3AF]'
+                              : 'border-[#eceef2] text-[#606266]'
+                          }`}
+                        >
+                          No friends added yet
+                        </div>
+                      ) : (
+                        <div className="space-y-1 max-h-[250px] overflow-y-auto pr-1">
+                          {friends.map((friend) => (
+                            <button
+                              key={friend.id}
+                              type="button"
+                              onClick={() => handleSelectFriend(friend)}
+                              className={`w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[12px] text-left transition-colors cursor-pointer ${
+                                isDark ? 'hover:bg-[#1E2432]' : 'hover:bg-[#f4f5f7]'
+                              }`}
+                            >
+                              {friend.avatarUrl ? (
+                                <img
+                                  src={friend.avatarUrl}
+                                  alt={friend.displayName}
+                                  className="w-[46px] h-[46px] rounded-full object-cover shrink-0 bg-[#eceef2]"
+                                />
+                              ) : (
+                                <div
+                                  style={{ backgroundColor: friend.avatarColor }}
+                                  className="w-[46px] h-[46px] rounded-full flex items-center justify-center text-[16px] font-extrabold text-[#202225] shrink-0"
+                                >
+                                  {friend.displayName[0]}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-[15px] font-bold truncate">
+                                  {friend.displayName}
+                                </div>
+                                <div
+                                  className={`text-[13px] truncate ${
+                                    isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                                  }`}
+                                >
+                                  @{friend.username}
+                                </div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    ) : (
+                      <div>
+                        <div
+                          className={`text-[12.5px] font-semibold mb-2 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          {isSearching ? 'Searching Directory...' : 'Directory'}
+                        </div>
+
+                        {!isSearching && searchResults.length === 0 ? (
+                          <div
+                            className={`py-7 px-4 text-center rounded-[12px] border text-[13px] ${
+                              isDark
+                                ? 'border-[#262B38] text-[#9CA3AF]'
+                                : 'border-[#eceef2] text-[#606266]'
+                            }`}
+                          >
+                            No Roblox players found for &ldquo;{searchQuery}&rdquo;.
+                          </div>
+                        ) : (
+                          <div className="space-y-1 max-h-[235px] overflow-y-auto pr-1">
+                            {searchResults.map((person) => (
+                              <button
+                                key={person.id}
+                                type="button"
+                                onClick={() => handleSelectSearchPerson(person)}
+                                className={`w-full flex items-center gap-3.5 px-2.5 py-2 rounded-[12px] text-left transition-colors cursor-pointer ${
+                                  isDark ? 'hover:bg-[#1E2432]' : 'hover:bg-[#f4f5f7]'
+                                }`}
+                              >
+                                {person.avatarUrl ? (
+                                  <img
+                                    src={person.avatarUrl}
+                                    alt={person.displayName}
+                                    className="w-[46px] h-[46px] rounded-full object-cover shrink-0 bg-[#e5e7eb]"
+                                  />
+                                ) : (
+                                  <div className="w-[46px] h-[46px] rounded-full bg-[#e5e7eb] text-[#202225] flex items-center justify-center text-[16px] font-bold shrink-0">
+                                    {person.displayName[0]}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[15px] font-bold truncate">
+                                      {person.displayName}
+                                    </span>
+                                    {person.hasVerifiedBadge && (
+                                      <VerifiedBadgeIcon className="w-[16px] h-[16px]" />
+                                    )}
+                                  </div>
+                                  <div
+                                    className={`text-[13px] truncate ${
+                                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                                    }`}
+                                  >
+                                    @{person.username}
+                                  </div>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* STEP 2: Confirm Gift (Send Gift / Back) */}
+              {step === 'confirm-gift' && selectedRecipient && (
+                <motion.div
+                  key="gift-step-confirm"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.15 }}
+                  className="px-6 pb-6 pt-1 space-y-3"
+                >
+                  {/* Card 1: Gift Item */}
+                  <div
+                    className={`rounded-[12px] p-3.5 flex items-center gap-3.5 ${
+                      isDark ? 'bg-[#11141B]' : 'bg-[#f7f7f8]'
+                    }`}
+                  >
+                    <div
+                      className={`w-[54px] h-[54px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
+                        isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                      }`}
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="max-w-full max-h-full object-contain"
+                        draggable={false}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[12px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Gift Item
+                      </div>
+                      <div className="text-[15px] font-bold truncate">{item.name}</div>
+                      <div className="mt-0.5 inline-flex items-center gap-1.5">
+                        <RobuxCoinIcon
+                          className={`w-[15px] h-[15px] ${
+                            isDark ? 'invert brightness-200' : ''
+                          }`}
+                        />
+                        <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
+                          {item.price === 0 ? 'Free' : item.price.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Sending To */}
+                  <div
+                    className={`rounded-[12px] p-3.5 flex items-center gap-3.5 ${
+                      isDark ? 'bg-[#11141B]' : 'bg-[#f7f7f8]'
+                    }`}
+                  >
+                    {selectedRecipient.avatarUrl ? (
+                      <img
+                        src={selectedRecipient.avatarUrl}
+                        alt={selectedRecipient.displayName}
+                        className="w-[48px] h-[48px] rounded-full object-cover shrink-0 bg-[#e5e7eb]"
+                      />
+                    ) : (
+                      <div
+                        style={{ backgroundColor: selectedRecipient.avatarColor || '#e5e7eb' }}
+                        className="w-[48px] h-[48px] rounded-full flex items-center justify-center text-[17px] font-extrabold text-[#202225] shrink-0"
+                      >
+                        {selectedRecipient.displayName[0]}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[12px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Sending To
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[15px] font-bold truncate">
+                          {selectedRecipient.displayName}
+                        </span>
+                        {selectedRecipient.hasVerifiedBadge && (
+                          <VerifiedBadgeIcon className="w-[16px] h-[16px]" />
+                        )}
+                      </div>
+                      <div
+                        className={`text-[13px] truncate ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        @{selectedRecipient.username}
+                      </div>
+                    </div>
+                  </div>
+
+                  {!canAfford && (
+                    <div className="text-[12px] font-semibold text-[#ef4444] text-center">
+                      Insufficient Robux balance ({robuxBalance.toLocaleString()} R$ available).
+                    </div>
+                  )}
+
+                  {/* Send Gift (Hold) & Back Buttons */}
+                  <div className="pt-1 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={!canAfford}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 && e.pointerType === 'mouse') return;
+                        startHoldGift();
+                      }}
+                      onPointerUp={cancelHoldGift}
+                      onPointerLeave={cancelHoldGift}
+                      onPointerCancel={cancelHoldGift}
+                      onKeyDown={(e) => {
+                        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                          e.preventDefault();
+                          startHoldGift();
+                        }
+                      }}
+                      onKeyUp={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          cancelHoldGift();
+                        }
+                      }}
+                      onBlur={cancelHoldGift}
+                      className={`relative overflow-hidden h-[44px] rounded-[10px] text-[14.5px] font-bold transition-colors select-none touch-none ${
+                        canAfford
+                          ? isHoldingGift
+                            ? 'bg-[#193BB8] text-white cursor-pointer'
+                            : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white cursor-pointer'
+                          : 'bg-[#9CB2FF] text-white cursor-not-allowed'
+                      }`}
+                    >
+                      {isHoldingGift && (
+                        <span
+                          aria-hidden="true"
+                          style={{ width: `${Math.round(holdProgress * 1000) / 10}%` }}
+                          className="absolute inset-y-0 left-0 bg-[#3B76FF] pointer-events-none"
+                        />
+                      )}
+                      <span className="relative z-10 whitespace-nowrap">
+                        {isHoldingGift
+                          ? `Holding... ${Math.max(1, Math.ceil((1 - holdProgress) * 3))}s`
+                          : 'Send Gift (Hold)'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        cancelHoldGift();
+                        setStep('pick-recipient');
+                      }}
+                      className={`h-[44px] rounded-[10px] text-[15px] font-bold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#262C3A] hover:bg-[#323A4D] text-white'
+                          : 'bg-[#eceef2] hover:bg-[#dfe2e8] text-[#202225]'
+                      }`}
+                    >
+                      Back
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* STEP 3: Gift Sent! */}
+              {step === 'success' && selectedRecipient && (
+                <motion.div
+                  key="gift-step-success"
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                  className="px-6 pb-6 pt-5 flex flex-col items-center text-center"
+                >
+                  <div className="w-[64px] h-[64px] rounded-full border-[2px] border-[#10B981] flex items-center justify-center mb-4">
+                    <Check className="w-[30px] h-[30px] text-[#10B981]" strokeWidth={2.2} />
+                  </div>
+
+                  <h3 className="text-[19px] font-bold">Gift Sent!</h3>
+                  <p
+                    className={`mt-1.5 text-[14px] leading-relaxed mb-6 ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
+                    }`}
+                  >
+                    You gifted <span className="font-bold">{item.name}</span> to{' '}
+                    <span className="font-bold">@{selectedRecipient.username}</span>
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                  >
+                    OK
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -38,7 +38,9 @@ function PackageListBox({
   return (
     <div
       className={`border rounded-[12px] px-6 py-[18px] transition-colors ${
-        isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-white border-[#e6e7ec]'
+        isDark
+          ? 'bg-[#171B24] border-[#262B38]'
+          : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
       }`}
     >
       <div className="space-y-[18px]">
@@ -76,7 +78,7 @@ function PackageListBox({
               {/* "+ X more" pill */}
               <span
                 className={`inline-flex items-center text-[11.5px] font-semibold px-3 py-1 rounded-full whitespace-nowrap ${
-                  isDark ? 'bg-[#222836] text-[#D1D5DB]' : 'bg-[#edeef1] text-[#232527]'
+                  isDark ? 'bg-[#222836] text-[#D1D5DB]' : 'bg-[var(--rblx-pill-bg)] text-[#232527]'
                 }`}
               >
                 {pkg.bonusText}
@@ -162,7 +164,9 @@ export function RobuxPackagesAndFaq({
               <div
                 key={item.id}
                 className={`border rounded-[12px] overflow-hidden transition-colors ${
-                  isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-white border-[#e6e7ec]'
+                  isDark
+                    ? 'bg-[#171B24] border-[#262B38]'
+                    : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
                 }`}
               >
                 <button
@@ -170,7 +174,7 @@ export function RobuxPackagesAndFaq({
                   onClick={() => toggleFaq(item.id)}
                   aria-expanded={isOpen}
                   className={`w-full px-5 py-[18px] flex items-center justify-between gap-4 text-left transition-colors cursor-pointer ${
-                    isDark ? 'hover:bg-[#1E2330]' : 'hover:bg-[#fafafb]'
+                    isDark ? 'hover:bg-[#1E2330]' : 'hover:bg-[var(--rblx-hover-bg)]'
                   }`}
                 >
                   <span

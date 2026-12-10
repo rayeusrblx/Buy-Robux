@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Check, Terminal, X } from 'lucide-react';
-import { TopNavBar, TopTab, GearMenuAction } from './components/TopNavBar';
+import { SearchCategory, TopNavBar, TopTab, GearMenuAction, RobuxMenuAction } from './components/TopNavBar';
 import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
 import { MembershipCard } from './components/MembershipCard';
 import { HeroWireframeMesh, RobloxPlusHexIcon } from './components/RobloxIcons';
@@ -17,12 +17,23 @@ import { SendRobuxModal } from './components/SendRobuxModal';
 import {
   AdminFriend,
   AdminPanelModal,
+  AdminPanelMode,
   ConfirmationStyle,
   formatRobuxDisplay,
 } from './components/AdminPanelModal';
 import { RobuxPackagesAndFaq } from './components/RobuxPackagesAndFaq';
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
+import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
+import { GiftItemModal } from './components/GiftItemModal';
+import { CreateHubView } from './components/CreateHubView';
+import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchView';
+import {
+  ConfirmationTickColor,
+  GiftButtonColor,
+  PageBgTheme,
+  SidebarProfileStyle,
+} from './data/themes';
 import {
   ChatThread,
   FriendRequest,
@@ -107,6 +118,10 @@ export default function App() {
   const [verifiedBadge, setVerifiedBadge] = useState<boolean>(true);
   const [robloxPlusBadge, setRobloxPlusBadge] = useState<boolean>(true);
   const [colorTheme, setColorTheme] = useState<'light' | 'dark'>('light');
+  const [pageBgTheme, setPageBgTheme] = useState<PageBgTheme>('white');
+  const [sidebarProfileStyle, setSidebarProfileStyle] = useState<SidebarProfileStyle>('compact');
+  const [tickColor, setTickColor] = useState<ConfirmationTickColor>('black');
+  const [giftButtonColor, setGiftButtonColor] = useState<GiftButtonColor>('green');
   const [compactBalance, setCompactBalance] = useState<boolean>(false);
   const [adminFriends, setAdminFriends] = useState<AdminFriend[]>(INITIAL_ADMIN_FRIENDS);
 
@@ -119,11 +134,14 @@ export default function App() {
   const [sendRobuxRecipient, setSendRobuxRecipient] = useState<AdminFriend | null>(null);
   const [friendsModalOpen, setFriendsModalOpen] = useState<boolean>(false);
   const [adminPanelOpen, setAdminPanelOpen] = useState<boolean>(false);
+  const [giftItemTarget, setGiftItemTarget] = useState<MarketplaceItem | null>(null);
   const [infoModalMode, setInfoModalMode] = useState<InfoModalMode>(null);
   const [gearMenuOpen, setGearMenuOpen] = useState<boolean>(false);
   const [tourStep, setTourStep] = useState<TourStep>(1);
   const [tutorialNotification, setTutorialNotification] = useState<boolean>(false);
   const [confirmationStyle, setConfirmationStyle] = useState<ConfirmationStyle>('modal');
+  const [adminPanelMode, setAdminPanelMode] = useState<AdminPanelMode>('normal');
+  const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
   const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
 
   // Website Access Key Gate state (locked on open until a valid key is confirmed)
@@ -135,6 +153,10 @@ export default function App() {
   const isWebsiteUnlocked = activeAccessKey !== null;
 
   const isDark = colorTheme === 'dark';
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-page-bg', isDark ? 'white' : pageBgTheme);
+  }, [isDark, pageBgTheme]);
 
   // Persist access keys across sessions
   useEffect(() => {
@@ -337,6 +359,7 @@ export default function App() {
 
   const handleSelectSidebarNav = (id: SidebarNavId) => {
     setActiveSidebarNav(id);
+    setPeopleSearchQuery(null);
     if (id === 'friends') {
       setFriendsModalOpen(true);
     } else if (id === 'roblox-plus') {
@@ -475,8 +498,9 @@ export default function App() {
 
   return (
     <div
+      data-page-bg={isDark ? 'white' : pageBgTheme}
       className={`min-h-screen w-full flex flex-col overflow-hidden transition-colors ${
-        isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-white text-[#232527]'
+        isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
       {/* Full-Screen Key Gate Blocking Website Until Unlocked */}
@@ -496,10 +520,21 @@ export default function App() {
           !isWebsiteUnlocked ? 'pointer-events-none select-none blur-[4px]' : ''
         }`}
       >
+      {activeTopTab === 'Create' ? (
+        <CreateHubView
+          username={username}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          onExitToRoblox={() => setActiveTopTab('Robux')}
+          onOpenAdminPanel={() => setAdminPanelOpen(true)}
+        />
+      ) : (
+        <>
       {/* Top Bar */}
       <TopNavBar
         activeTopTab={activeTopTab}
         onSelectTopTab={(tab) => {
+          setPeopleSearchQuery(null);
           setActiveTopTab(tab);
           if (tab !== 'Robux') {
             showToast(`Viewing ${tab}`);
@@ -517,9 +552,16 @@ export default function App() {
         onGearMenuOpenChange={setGearMenuOpen}
         tourActive={tourStep !== null}
         onOpenNotifications={() => setFriendsModalOpen(true)}
-        onOpenSendRobux={() => {
-          setSendRobuxRecipient(null);
-          setSendRobuxOpen(true);
+        onRobuxMenuAction={(action: RobuxMenuAction) => {
+          if (action === 'buy-robux') {
+            setPeopleSearchQuery(null);
+            setActiveTopTab('Robux');
+            setActiveSidebarNav('roblox-plus');
+          } else if (action === 'transactions') {
+            setInfoModalMode('transactions');
+          } else if (action === 'redeem-codes') {
+            setInfoModalMode('redeem-codes');
+          }
         }}
         onGearMenuAction={(action: GearMenuAction) => {
           if (tourStep !== null) {
@@ -533,6 +575,21 @@ export default function App() {
         }}
         onOpenDownload={() => setInfoModalMode('download')}
         onSearchAction={handleSearchAction}
+        searchQueryValue={peopleSearchQuery}
+        onSearchCategory={(category: SearchCategory, q: string) => {
+          if (category === 'people' || category === 'communities') {
+            setPeopleSearchQuery(q);
+          } else if (category === 'marketplace') {
+            setPeopleSearchQuery(null);
+            setActiveTopTab('Marketplace');
+          } else if (category === 'creator-store') {
+            setPeopleSearchQuery(null);
+            setActiveTopTab('Create');
+          } else if (category === 'games') {
+            setPeopleSearchQuery(null);
+            setActiveTopTab('Charts');
+          }
+        }}
       />
 
       {/* Body: Sidebar + Main Viewport */}
@@ -543,64 +600,70 @@ export default function App() {
           friendRequestCount={friendRequests.length}
           onSubscribeClick={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
           displayName={displayName}
+          username={username}
           avatarUrl={avatarUrl}
           verifiedBadge={verifiedBadge}
           robloxPlusBadge={robloxPlusBadge}
+          sidebarProfileStyle={sidebarProfileStyle}
           colorTheme={colorTheme}
         />
 
         <main
           className={`flex-1 relative overflow-y-auto transition-colors ${
-            isDark ? 'bg-[#0E1117]' : 'bg-white'
+            isDark ? 'bg-[#0E1117]' : 'bg-[var(--rblx-page-bg)]'
           }`}
         >
-          {/* Floating Top-Right Robux Balance & Send Pill */}
-          <div
-            className={`absolute top-4 right-3 hidden sm:flex items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
-              isDark ? 'bg-[#171B24] border border-[#262B38]' : 'bg-[#f7f7f8]'
-            } ${tourStep === 3 ? 'z-[50]' : 'z-20'}`}
-          >
-            <div className={`inline-flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-[#202225]'}`}>
-              <img
-                src="/assets/ui/pill-robux.png"
-                alt=""
-                className={`w-[22px] h-[22px] object-contain select-none ${
-                  isDark ? 'invert brightness-200' : ''
-                }`}
-                draggable={false}
-              />
-              <span
-                className={`font-['Montserrat',sans-serif] text-[23px] font-bold leading-none ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+          {/* Floating Top-Right Robux Balance & Send Pill (Robux/Plus page only) */}
+          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && (
+            <div
+              className={`absolute top-4 right-3 hidden sm:flex items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
+                isDark
+                  ? 'bg-[#171B24] border border-[#262B38]'
+                  : 'bg-[var(--rblx-soft-card-bg)] border border-[var(--rblx-card-border)]'
+              } ${tourStep === 3 ? 'z-[50]' : 'z-20'}`}
+            >
+              <div className={`inline-flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-[#202225]'}`}>
+                <img
+                  src="/assets/ui/pill-robux.png"
+                  alt=""
+                  className={`w-[22px] h-[22px] object-contain select-none ${
+                    isDark ? 'invert brightness-200' : ''
+                  }`}
+                  draggable={false}
+                />
+                <span
+                  className={`font-['Montserrat',sans-serif] text-[23px] font-bold leading-none ${
+                    isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                  }`}
+                >
+                  {formatRobuxDisplay(robuxBalance, compactBalance)}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-tour="send-robux-button"
+                onClick={() => {
+                  setSendRobuxRecipient(null);
+                  setSendRobuxOpen(true);
+                }}
+                className={`text-[12.5px] font-semibold px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  isDark
+                    ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
+                    : 'bg-[#dcdde3] hover:bg-[#cfd1d9] active:bg-[#c3c6cf] text-[#232527]'
                 }`}
               >
-                {formatRobuxDisplay(robuxBalance, compactBalance)}
-              </span>
+                <img
+                  src="/assets/ui/pill-send.png"
+                  alt=""
+                  className={`w-[12px] h-[12px] object-contain select-none ${
+                    isDark ? 'invert brightness-200' : ''
+                  }`}
+                  draggable={false}
+                />
+                <span>Send</span>
+              </button>
             </div>
-            <button
-              type="button"
-              data-tour="send-robux-button"
-              onClick={() => {
-                setSendRobuxRecipient(null);
-                setSendRobuxOpen(true);
-              }}
-              className={`text-[12.5px] font-semibold px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                isDark
-                  ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
-                  : 'bg-[#dcdde3] hover:bg-[#cfd1d9] active:bg-[#c3c6cf] text-[#232527]'
-              }`}
-            >
-              <img
-                src="/assets/ui/pill-send.png"
-                alt=""
-                className={`w-[12px] h-[12px] object-contain select-none ${
-                  isDark ? 'invert brightness-200' : ''
-                }`}
-                draggable={false}
-              />
-              <span>Send</span>
-            </button>
-          </div>
+          )}
 
           {/* Top-Left Tutorial Completed Notification with Console Icon */}
           <AnimatePresence>
@@ -675,123 +738,179 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* Hero Banner with Exact Extracted Wireframe Mesh */}
-          <section className="relative pt-[110px] lg:pt-[152px] pb-[56px] lg:pb-[74px] px-6 flex flex-col items-center justify-center">
-            <div className={isDark ? 'opacity-25 invert pointer-events-none' : 'pointer-events-none'}>
-              <HeroWireframeMesh />
-            </div>
-            <h1
-              className={`relative z-10 text-center text-[36px] sm:text-[44px] font-extrabold leading-[1.09] tracking-[-0.025em] ${
-                isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
-              }`}
-            >
-              Enjoy up to 25%
-              <br />
-              more Robux
-            </h1>
-          </section>
+          {peopleSearchQuery !== null ? (
+            <PeopleSearchView
+              searchQuery={peopleSearchQuery}
+              onChangeSearchQuery={(q) => setPeopleSearchQuery(q)}
+              friends={adminFriends}
+              colorTheme={colorTheme}
+              onAddFriendPerson={(person: RealRobloxPerson) => {
+                setAdminFriends((prev) => {
+                  if (prev.some((f) => f.username.toLowerCase() === person.username.toLowerCase())) {
+                    return prev;
+                  }
+                  return [
+                    ...prev,
+                    {
+                      id: `f-${person.id}`,
+                      displayName: person.displayName,
+                      username: person.username,
+                      avatarColor: AVATAR_COLORS[prev.length % AVATAR_COLORS.length],
+                      avatarUrl: person.avatarUrl ?? undefined,
+                    },
+                  ];
+                });
+              }}
+              onSelectPersonToSendRobux={(person: RealRobloxPerson) => {
+                setSendRobuxRecipient({
+                  id: `f-${person.id}`,
+                  displayName: person.displayName,
+                  username: person.username,
+                  avatarColor: AVATAR_COLORS[0],
+                  avatarUrl: person.avatarUrl ?? undefined,
+                });
+                setSendRobuxOpen(true);
+              }}
+            />
+          ) : activeTopTab === 'Marketplace' ? (
+            <MarketplaceView
+              robuxBalance={robuxBalance}
+              colorTheme={colorTheme}
+              giftButtonColor={giftButtonColor}
+              onBuyItem={(item) => {
+                if (robuxBalance < item.price) return false;
+                setRobuxBalance((prev) => prev - item.price);
+                return true;
+              }}
+              onOpenGiftModal={(item) => setGiftItemTarget(item)}
+            />
+          ) : (
+            <>
+              {/* Hero Banner with Exact Extracted Wireframe Mesh */}
+              <section className="relative pt-[110px] lg:pt-[152px] pb-[56px] lg:pb-[74px] px-6 flex flex-col items-center justify-center">
+                <div
+                  className={
+                    isDark
+                      ? 'opacity-25 invert pointer-events-none'
+                      : 'pointer-events-none mix-blend-multiply'
+                  }
+                >
+                  <HeroWireframeMesh />
+                </div>
+                <h1
+                  className={`relative z-10 text-center text-[36px] sm:text-[44px] font-extrabold leading-[1.09] tracking-[-0.025em] ${
+                    isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                  }`}
+                >
+                  Enjoy up to 25%
+                  <br />
+                  more Robux
+                </h1>
+              </section>
 
-          {/* Main Centered Content Column */}
-          <div className="max-w-[750px] mx-auto px-4 sm:px-0 pb-6">
-            {/* Section 1: New on Roblox */}
-            <section aria-labelledby="new-on-roblox-heading">
-              <div className="flex items-center justify-between gap-4 mb-3.5">
-                <div className="flex items-center gap-2">
-                  <span className={isDark ? 'invert brightness-200 inline-flex' : 'inline-flex'}>
-                    <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
-                  </span>
+              {/* Main Centered Content Column */}
+              <div className="max-w-[750px] mx-auto px-4 sm:px-0 pb-6">
+                {/* Section 1: New on Roblox */}
+                <section aria-labelledby="new-on-roblox-heading">
+                  <div className="flex items-center justify-between gap-4 mb-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className={isDark ? 'invert brightness-200 inline-flex' : 'inline-flex'}>
+                        <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
+                      </span>
+                      <h2
+                        id="new-on-roblox-heading"
+                        className={`text-[23px] font-bold tracking-[-0.02em] leading-tight ${
+                          isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                        }`}
+                      >
+                        New on Roblox
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInfoModalMode('learn-more')}
+                      className={`text-[13.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap ${
+                        isDark
+                          ? 'text-[#D1D5DB] hover:text-[#6B93FF]'
+                          : 'text-[#202225] hover:text-[#335fff]'
+                      }`}
+                    >
+                      Learn more
+                    </button>
+                  </div>
+
+                  {/* 3 Pricing Cards + Carousel Arrow */}
+                  <div className="relative">
+                    {carouselOffset > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCarouselOffset((o) => Math.max(0, o - 1))}
+                        aria-label="Previous membership plans"
+                        className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                      >
+                        <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
+                      </button>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {visiblePlans.map((plan) => (
+                        <MembershipCard
+                          key={plan.id}
+                          plan={plan}
+                          isActive={activePlanId === plan.id}
+                          colorTheme={colorTheme}
+                          onSelect={(p) => setCheckoutPlan(p)}
+                        />
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCarouselOffset((o) => (o < maxOffset ? o + 1 : 0))
+                      }
+                      aria-label="More membership plans"
+                      className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                    >
+                      <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
+                    </button>
+                  </div>
+                </section>
+
+                {/* Section 2: Bonus item we picked for you */}
+                <section aria-labelledby="bonus-item-heading" className="mt-6">
                   <h2
-                    id="new-on-roblox-heading"
-                    className={`text-[23px] font-bold tracking-[-0.02em] leading-tight ${
+                    id="bonus-item-heading"
+                    className={`text-[23px] font-bold tracking-[-0.02em] leading-tight mb-3 ${
                       isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
                     }`}
                   >
-                    New on Roblox
+                    Bonus item we picked for you
                   </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setInfoModalMode('learn-more')}
-                  className={`text-[13.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap ${
-                    isDark
-                      ? 'text-[#D1D5DB] hover:text-[#6B93FF]'
-                      : 'text-[#202225] hover:text-[#335fff]'
-                  }`}
-                >
-                  Learn more
-                </button>
-              </div>
 
-              {/* 3 Pricing Cards + Carousel Arrow */}
-              <div className="relative">
-                {carouselOffset > 0 && (
                   <button
                     type="button"
-                    onClick={() => setCarouselOffset((o) => Math.max(0, o - 1))}
-                    aria-label="Previous membership plans"
-                    className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                    onClick={() => setInfoModalMode('adopt-me')}
+                    aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
+                    className="relative rounded-[10px] overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff]"
                   >
-                    <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
-                  </button>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {visiblePlans.map((plan) => (
-                    <MembershipCard
-                      key={plan.id}
-                      plan={plan}
-                      isActive={activePlanId === plan.id}
-                      colorTheme={colorTheme}
-                      onSelect={(p) => setCheckoutPlan(p)}
+                    <img
+                      src="/assets/ui/adopt-me-banner.png"
+                      alt="[🍪] Adopt Me! +1 Pet Pen Slot"
+                      className="w-full h-auto block select-none transition-transform duration-200 group-hover:scale-[1.005]"
+                      draggable={false}
                     />
-                  ))}
-                </div>
+                  </button>
+                </section>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCarouselOffset((o) => (o < maxOffset ? o + 1 : 0))
-                  }
-                  aria-label="More membership plans"
-                  className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
-                >
-                  <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
-                </button>
-              </div>
-            </section>
-
-            {/* Section 2: Bonus item we picked for you */}
-            <section aria-labelledby="bonus-item-heading" className="mt-6">
-              <h2
-                id="bonus-item-heading"
-                className={`text-[23px] font-bold tracking-[-0.02em] leading-tight mb-3 ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
-                }`}
-              >
-                Bonus item we picked for you
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => setInfoModalMode('adopt-me')}
-                aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
-                className="relative rounded-[10px] overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff]"
-              >
-                <img
-                  src="/assets/ui/adopt-me-banner.png"
-                  alt="[🍪] Adopt Me! +1 Pet Pen Slot"
-                  className="w-full h-auto block select-none transition-transform duration-200 group-hover:scale-[1.005]"
-                  draggable={false}
+                {/* Section 3 & 4: Robux Tiers, Robux packages & FAQ */}
+                <RobuxPackagesAndFaq
+                  colorTheme={colorTheme}
+                  onSelectPackage={(pkg) => setSelectedPackage(pkg)}
                 />
-              </button>
-            </section>
-
-            {/* Section 3 & 4: Robux Tiers, Robux packages & FAQ */}
-            <RobuxPackagesAndFaq
-              colorTheme={colorTheme}
-              onSelectPackage={(pkg) => setSelectedPackage(pkg)}
-            />
-          </div>
+              </div>
+            </>
+          )}
         </main>
       </div>
 
@@ -801,6 +920,8 @@ export default function App() {
         colorTheme={colorTheme}
         onSendMessage={handleSendChatMessage}
       />
+        </>
+      )}
 
       {/* Interactive Modals */}
       <CheckoutModal
@@ -829,12 +950,27 @@ export default function App() {
         friends={adminFriends}
         initialRecipient={sendRobuxRecipient}
         confirmationStyle={confirmationStyle}
+        tickColor={tickColor}
         colorTheme={colorTheme}
         onClose={() => {
           setSendRobuxOpen(false);
           setSendRobuxRecipient(null);
         }}
         onSend={handleSendRobux}
+      />
+
+      <GiftItemModal
+        open={Boolean(giftItemTarget)}
+        item={giftItemTarget}
+        robuxBalance={robuxBalance}
+        compactBalance={compactBalance}
+        friends={adminFriends}
+        colorTheme={colorTheme}
+        onClose={() => setGiftItemTarget(null)}
+        onSendGift={(item) => {
+          if (robuxBalance < item.price) return;
+          setRobuxBalance((prev) => prev - item.price);
+        }}
       />
 
       <FriendRequestsModal
@@ -850,6 +986,7 @@ export default function App() {
         mode={infoModalMode}
         displayName={displayName}
         avatarUrl={avatarUrl}
+        robuxBalance={robuxBalance}
         colorTheme={colorTheme}
         onClose={() => setInfoModalMode(null)}
         onSubscribePlus={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
@@ -926,6 +1063,16 @@ export default function App() {
         confirmationStyle={confirmationStyle}
         onChangeConfirmationStyle={(style) => setConfirmationStyle(style)}
         onPreviewBannerStyle={() => triggerSentBanner(100)}
+        pageBgTheme={pageBgTheme}
+        onChangePageBgTheme={(bg) => setPageBgTheme(bg)}
+        sidebarProfileStyle={sidebarProfileStyle}
+        onChangeSidebarProfileStyle={(style) => setSidebarProfileStyle(style)}
+        tickColor={tickColor}
+        onChangeTickColor={(color) => setTickColor(color)}
+        giftButtonColor={giftButtonColor}
+        onChangeGiftButtonColor={(color) => setGiftButtonColor(color)}
+        adminPanelMode={adminPanelMode}
+        onChangeAdminPanelMode={(mode) => setAdminPanelMode(mode)}
         accessKeys={accessKeys}
         activeAccessKey={activeAccessKey}
         onCreateKey={handleCreateKey}

@@ -296,6 +296,18 @@ export default {
     const url = new URL(request.url);
 
     // Check API routes FIRST before serving static assets / index.html
+    if (url.pathname === '/api/site-status') {
+      return jsonResponse(
+        {
+          fakeDeleted: false,
+          updatedAt: Date.now(),
+          authConfigured: false,
+          persistent: false,
+        },
+        200
+      );
+    }
+
     if (url.pathname.startsWith('/api/roblox/user')) {
       return handleRobloxUser(url);
     }

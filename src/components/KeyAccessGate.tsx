@@ -10,6 +10,7 @@ import {
   KeyRound,
   Lock,
   Plus,
+  Power,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -94,6 +95,15 @@ interface KeyAccessGateProps {
   accessKeys: AccessKeyItem[];
   colorTheme?: 'light' | 'dark';
   lockNotice?: string | null;
+  fakeDeleted: boolean;
+  siteAuthConfigured: boolean;
+  sitePersistent: boolean;
+  adminToken: string | null;
+  onSetAdminToken: (token: string | null) => void;
+  onToggleFakeDelete: (
+    next: boolean,
+    overrideToken?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onUnlockWithKey: (rawKey: string) => { ok: boolean; error?: string };
   onCreateKey: (
     keyValue: string,
@@ -110,6 +120,12 @@ export function KeyAccessGate({
   accessKeys,
   colorTheme = 'light',
   lockNotice = null,
+  fakeDeleted,
+  siteAuthConfigured,
+  sitePersistent,
+  adminToken,
+  onSetAdminToken,
+  onToggleFakeDelete,
   onUnlockWithKey,
   onCreateKey,
   onDeleteKey,
@@ -131,6 +147,9 @@ export function KeyAccessGate({
     null
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sitePasscodeInput, setSitePasscodeInput] = useState('');
+  const [fakeDeleteBusy, setFakeDeleteBusy] = useState(false);
+  const [fakeDeleteErr, setFakeDeleteErr] = useState<string | null>(null);
 
   const isDark = colorTheme === 'dark';
 
@@ -141,6 +160,8 @@ export function KeyAccessGate({
     setAdminPwdInput('');
     setAdminPwdError(null);
     setShowAdminPwd(false);
+    setSitePasscodeInput('');
+    setFakeDeleteErr(null);
   }, [open, lockNotice]);
 
   useEffect(() => {
@@ -199,6 +220,53 @@ export function KeyAccessGate({
       type: 'ok',
       text: `Created key "${trimmed}" (${dur.durationLabel}).`,
     });
+  };
+
+  const handleTriggerFakeDelete = async () => {
+    setFakeDeleteErr(null);
+    setFakeDeleteBusy(true);
+    try {
+      let tokenToUse = adminToken ?? undefined;
+      if (sitePersistent && !tokenToUse) {
+        const cleanPasscode = sitePasscodeInput.trim();
+        if (!cleanPasscode) {
+          setFakeDeleteErr(
+            siteAuthConfigured
+              ? 'Enter your admin passcode to authorize site shutdown.'
+              : 'Set an admin passcode (4+ chars) to protect site shutdown.'
+          );
+          return;
+        }
+        const endpoint = siteAuthConfigured ? '/api/admin/login' : '/api/admin/claim';
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: cleanPasscode }),
+        });
+        const json = (await resp.json().catch(() => ({}))) as {
+          token?: string;
+          error?: string;
+        };
+        if (!resp.ok || !json.token) {
+          setFakeDeleteErr(json.error || 'Passcode verification failed.');
+          return;
+        }
+        tokenToUse = json.token;
+        onSetAdminToken(json.token);
+        setSitePasscodeInput('');
+      }
+
+      const res = await onToggleFakeDelete(!fakeDeleted, tokenToUse);
+      if (!res.ok) {
+        setFakeDeleteErr(res.error || 'Could not update site status.');
+        return;
+      }
+      playTourSound('tap');
+    } catch {
+      setFakeDeleteErr('Unable to reach server. Try again.');
+    } finally {
+      setFakeDeleteBusy(false);
+    }
   };
 
   return (
@@ -778,6 +846,88 @@ export function KeyAccessGate({
                           })}
                         </div>
                       )}
+                    </div>
+
+                    {/* Fake Delete Global Shutdown Card */}
+                    <div
+                      className={`rounded-[14px] border p-4 space-y-3 ${
+                        isDark
+                          ? 'bg-[#1D1216] border-[#4B2028]'
+                          : 'bg-[#FEF2F2]/75 border-[#FECACA]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[13.5px] font-bold text-[#DC2626]">
+                            Website Control
+                          </div>
+                          <p
+                            className={`text-[12px] mt-0.5 leading-relaxed ${
+                              isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
+                            }`}
+                          >
+                            Enabling <span className="font-bold">Fake Delete</span> replaces the
+                            entire website for everyone with a black maintenance screen until you
+                            re-activate it.
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                            fakeDeleted
+                              ? 'bg-[#DC2626] text-white'
+                              : 'bg-[#ECFDF5] text-[#059669]'
+                          }`}
+                        >
+                          {fakeDeleted ? 'Shut Down' : 'Online'}
+                        </span>
+                      </div>
+
+                      {sitePersistent && !adminToken && (
+                        <div>
+                          <input
+                            type="password"
+                            value={sitePasscodeInput}
+                            onChange={(e) => {
+                              setSitePasscodeInput(e.target.value);
+                              if (fakeDeleteErr) setFakeDeleteErr(null);
+                            }}
+                            placeholder={
+                              siteAuthConfigured
+                                ? 'Enter maintenance admin passcode...'
+                                : 'Set maintenance passcode (4+ chars)...'
+                            }
+                            className={`w-full h-[38px] px-3.5 rounded-[10px] border text-[13px] font-semibold focus:outline-none focus:border-[#DC2626] ${
+                              isDark
+                                ? 'bg-[#11141B] border-[#3F242B] text-white placeholder-[#9CA3AF]'
+                                : 'bg-white border-[#FCA5A5] text-[#202225] placeholder-[#8E9297]'
+                            }`}
+                          />
+                        </div>
+                      )}
+
+                      {fakeDeleteErr && (
+                        <p className="text-[12px] font-semibold text-[#DC2626]">{fakeDeleteErr}</p>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={fakeDeleteBusy}
+                        onClick={() => void handleTriggerFakeDelete()}
+                        className={`w-full h-[40px] rounded-[10px] text-white text-[13.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60 ${
+                          fakeDeleted
+                            ? 'bg-[#10B981] hover:bg-[#059669]'
+                            : 'bg-[#DC2626] hover:bg-[#B91C1C] active:bg-[#991B1B]'
+                        }`}
+                      >
+                        <Power className="w-4 h-4" />
+                        <span>
+                          {fakeDeleteBusy
+                            ? 'Updating...'
+                            : fakeDeleted
+                              ? 'Re-activate Website'
+                              : 'Fake Delete'}
+                        </span>
+                      </button>
                     </div>
 
                     <button

@@ -24,6 +24,7 @@ import {
 import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAndFaq';
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
+import { FakeDeleteScreen } from './components/FakeDeleteScreen';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
@@ -158,6 +159,12 @@ export default function App() {
   const [activeKeyId, setActiveKeyId] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
+  // Global Fake Delete maintenance mode state
+  const [fakeDeleted, setFakeDeleted] = useState<boolean>(false);
+  const [siteAuthConfigured, setSiteAuthConfigured] = useState<boolean>(false);
+  const [sitePersistent, setSitePersistent] = useState<boolean>(true);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+
   const activeAccessKey = accessKeys.find((k) => k.id === activeKeyId) ?? null;
   const isWebsiteUnlocked = activeAccessKey !== null;
 
@@ -199,6 +206,101 @@ export default function App() {
     const id = window.setInterval(checkKeyValidity, 1000);
     return () => window.clearInterval(id);
   }, [activeKeyId, accessKeys]);
+
+  // Sync global Fake Delete / maintenance status from server for all visitors
+  useEffect(() => {
+    let cancelled = false;
+    const syncSiteStatus = async () => {
+      try {
+        const resp = await fetch('/api/site-status', { cache: 'no-store' });
+        if (!resp.ok) return;
+        const data = (await resp.json()) as {
+          fakeDeleted?: boolean;
+          authConfigured?: boolean;
+          persistent?: boolean;
+        };
+        if (cancelled) return;
+        const persistent = data.persistent !== false;
+        setSitePersistent(persistent);
+        setSiteAuthConfigured(Boolean(data.authConfigured));
+        if (persistent) {
+          setFakeDeleted(Boolean(data.fakeDeleted));
+        } else {
+          try {
+            setFakeDeleted(window.localStorage.getItem('rblx_plus_fake_deleted_v1') === '1');
+          } catch {
+            setFakeDeleted(false);
+          }
+        }
+      } catch {
+        // Ignore transient network errors during poll
+      }
+    };
+
+    void syncSiteStatus();
+    const pollId = window.setInterval(() => {
+      void syncSiteStatus();
+    }, 3000);
+    const handleFocus = () => {
+      void syncSiteStatus();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollId);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
+
+  const handleToggleFakeDelete = async (
+    next: boolean,
+    overrideToken?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!sitePersistent) {
+      setFakeDeleted(next);
+      try {
+        window.localStorage.setItem('rblx_plus_fake_deleted_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return { ok: true };
+    }
+
+    const token = overrideToken ?? adminToken;
+    if (!token) {
+      return { ok: false, error: 'Admin passcode verification is required.' };
+    }
+
+    try {
+      const resp = await fetch('/api/site-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ fakeDeleted: next }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        fakeDeleted?: boolean;
+        authConfigured?: boolean;
+        error?: string;
+      };
+      if (resp.status === 401) {
+        setAdminToken(null);
+        return { ok: false, error: json.error || 'Session expired. Enter passcode again.' };
+      }
+      if (!resp.ok) {
+        return { ok: false, error: json.error || 'Failed to update site status.' };
+      }
+      setFakeDeleted(Boolean(json.fakeDeleted));
+      if (typeof json.authConfigured === 'boolean') {
+        setSiteAuthConfigured(json.authConfigured);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach server.' };
+    }
+  };
 
   // Hydrate initial friends' real Roblox headshots silently
   useEffect(() => {
@@ -507,6 +609,18 @@ export default function App() {
     showToast(added > 0 ? `Imported ${added} Roblox friends.` : 'All preset friends already imported.');
   };
 
+  if (fakeDeleted) {
+    return (
+      <FakeDeleteScreen
+        adminToken={adminToken}
+        authConfigured={siteAuthConfigured}
+        persistent={sitePersistent}
+        onAuthenticated={(token) => setAdminToken(token)}
+        onReactivate={(overrideToken) => handleToggleFakeDelete(false, overrideToken)}
+      />
+    );
+  }
+
   return (
     <div
       data-page-bg={isDark ? 'white' : pageBgTheme}
@@ -520,6 +634,12 @@ export default function App() {
         accessKeys={accessKeys}
         colorTheme={colorTheme}
         lockNotice={lockNotice}
+        fakeDeleted={fakeDeleted}
+        siteAuthConfigured={siteAuthConfigured}
+        sitePersistent={sitePersistent}
+        adminToken={adminToken}
+        onSetAdminToken={setAdminToken}
+        onToggleFakeDelete={handleToggleFakeDelete}
         onUnlockWithKey={handleUnlockWithKey}
         onCreateKey={handleCreateKey}
         onDeleteKey={handleDeleteKey}

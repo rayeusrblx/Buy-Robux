@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import fs from 'fs';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -379,6 +381,210 @@ async function searchRobloxUsers(rawKeyword: string): Promise<RobloxSearchPerson
 async function startServer() {
   const app = express();
   app.use(express.json());
+
+  const DATA_DIR = path.resolve(__dirname, '.data');
+  const SITE_STATUS_FILE = path.resolve(DATA_DIR, 'site-status.json');
+
+  interface PersistedSiteState {
+    fakeDeleted: boolean;
+    updatedAt: number;
+    adminPasscodeSalt?: string;
+    adminPasscodeHash?: string;
+  }
+
+  function loadPersistedSiteState(): PersistedSiteState {
+    try {
+      if (fs.existsSync(SITE_STATUS_FILE)) {
+        const raw = fs.readFileSync(SITE_STATUS_FILE, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<PersistedSiteState>;
+        return {
+          fakeDeleted: Boolean(parsed.fakeDeleted),
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+          adminPasscodeSalt:
+            typeof parsed.adminPasscodeSalt === 'string' ? parsed.adminPasscodeSalt : undefined,
+          adminPasscodeHash:
+            typeof parsed.adminPasscodeHash === 'string' ? parsed.adminPasscodeHash : undefined,
+        };
+      }
+    } catch {
+      // Fallback to clean state if unreadable
+    }
+    return { fakeDeleted: false, updatedAt: Date.now() };
+  }
+
+  function savePersistedSiteState(state: PersistedSiteState): void {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmpFile = path.resolve(DATA_DIR, `site-status.${process.pid}.tmp`);
+      fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
+      fs.renameSync(tmpFile, SITE_STATUS_FILE);
+    } catch {
+      // Best-effort persistence on read-only filesystems
+    }
+  }
+
+  let siteState: PersistedSiteState = loadPersistedSiteState();
+  const adminSessions = new Map<string, number>();
+  const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+  function getEnvPasscode(): string {
+    return (process.env.KEY_ADMIN_PASSCODE ?? '').trim();
+  }
+
+  function hashPasscode(passcode: string, saltHex: string): string {
+    return crypto.scryptSync(passcode, Buffer.from(saltHex, 'hex'), 64).toString('hex');
+  }
+
+  function constantTimeEquals(a: string, b: string): boolean {
+    const hashA = crypto.createHash('sha256').update(a).digest();
+    const hashB = crypto.createHash('sha256').update(b).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
+  }
+
+  function verifyPasscode(candidate: string): boolean {
+    const envCode = getEnvPasscode();
+    if (envCode.length > 0) {
+      return constantTimeEquals(candidate, envCode);
+    }
+    if (siteState.adminPasscodeSalt && siteState.adminPasscodeHash) {
+      const derived = hashPasscode(candidate, siteState.adminPasscodeSalt);
+      const bufA = Buffer.from(derived, 'hex');
+      const bufB = Buffer.from(siteState.adminPasscodeHash, 'hex');
+      return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+    }
+    return false;
+  }
+
+  function issueAdminToken(): string {
+    const token = crypto.randomBytes(32).toString('hex');
+    adminSessions.set(token, Date.now() + 24 * 60 * 60 * 1000);
+    return token;
+  }
+
+  function getBearerToken(req: express.Request): string | null {
+    const header = req.headers.authorization;
+    if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null;
+    const token = header.slice(7).trim();
+    return token.length > 0 ? token : null;
+  }
+
+  function isValidAdminSession(req: express.Request): boolean {
+    const token = getBearerToken(req);
+    if (!token) return false;
+    const expiresAt = adminSessions.get(token);
+    if (!expiresAt || expiresAt <= Date.now()) {
+      adminSessions.delete(token);
+      return false;
+    }
+    return true;
+  }
+
+  function checkRateLimit(req: express.Request): boolean {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const entry = loginAttempts.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      loginAttempts.set(ip, { count: 1, resetAt: now + 60 * 1000 });
+      return true;
+    }
+    if (entry.count >= 20) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  }
+
+  app.get('/api/site-status', (_req, res) => {
+    const envSet = getEnvPasscode().length > 0;
+    const claimed = Boolean(siteState.adminPasscodeHash);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      fakeDeleted: siteState.fakeDeleted,
+      updatedAt: siteState.updatedAt,
+      authConfigured: envSet || claimed,
+      persistent: true,
+    });
+  });
+
+  app.get('/api/admin/session', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ authenticated: isValidAdminSession(req) });
+  });
+
+  app.post('/api/admin/claim', (req, res) => {
+    if (!checkRateLimit(req)) {
+      res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
+      return;
+    }
+    if (getEnvPasscode().length > 0 || siteState.adminPasscodeHash) {
+      res.status(409).json({ error: 'Admin passcode is already configured.' });
+      return;
+    }
+    const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (rawPasscode.length < 4 || rawPasscode.length > 128) {
+      res.status(400).json({ error: 'Passcode must be between 4 and 128 characters.' });
+      return;
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasscode(rawPasscode, salt);
+    siteState = {
+      ...siteState,
+      adminPasscodeSalt: salt,
+      adminPasscodeHash: hash,
+      updatedAt: Date.now(),
+    };
+    savePersistedSiteState(siteState);
+    const token = issueAdminToken();
+    res.json({ ok: true, token });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    if (!checkRateLimit(req)) {
+      res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
+      return;
+    }
+    const envSet = getEnvPasscode().length > 0;
+    if (!envSet && !siteState.adminPasscodeHash) {
+      res.status(409).json({ error: 'Admin passcode has not been set up yet.' });
+      return;
+    }
+    const candidate = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!candidate || !verifyPasscode(candidate)) {
+      res.status(401).json({ error: 'Incorrect admin passcode.' });
+      return;
+    }
+    const token = issueAdminToken();
+    res.json({ ok: true, token });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    const token = getBearerToken(req);
+    if (token) adminSessions.delete(token);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/site-status', (req, res) => {
+    if (!isValidAdminSession(req)) {
+      res.status(401).json({ error: 'Admin authentication required.' });
+      return;
+    }
+    if (typeof req.body?.fakeDeleted !== 'boolean') {
+      res.status(400).json({ error: 'Invalid site status payload.' });
+      return;
+    }
+    siteState = {
+      ...siteState,
+      fakeDeleted: req.body.fakeDeleted,
+      updatedAt: Date.now(),
+    };
+    savePersistedSiteState(siteState);
+    res.json({
+      fakeDeleted: siteState.fakeDeleted,
+      updatedAt: siteState.updatedAt,
+      authConfigured: true,
+      persistent: true,
+    });
+  });
 
   app.get('/api/roblox/user', async (req, res) => {
     const rawQuery = typeof req.query.query === 'string' ? req.query.query : '';

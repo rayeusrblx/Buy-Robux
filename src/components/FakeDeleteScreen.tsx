@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface FakeDeleteScreenProps {
-  onRestoreFromCorner: (heldMs: number) => Promise<{ ok: boolean; error?: string }>;
+  onRestoreFromCorner: () => Promise<{ ok: boolean; needsSignIn?: boolean; error?: string }>;
+  onSignInAndRestore: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const RESTORE_HOLD_MS = 5000;
@@ -23,10 +24,17 @@ export function GitHubCatLogo({ className = 'w-[80px] h-[80px]' }: { className?:
   );
 }
 
-export function FakeDeleteScreen({ onRestoreFromCorner }: FakeDeleteScreenProps) {
+export function FakeDeleteScreen({
+  onRestoreFromCorner,
+  onSignInAndRestore,
+}: FakeDeleteScreenProps) {
   const holdTimerRef = useRef<number | null>(null);
   const holdStartedAtRef = useRef<number | null>(null);
   const restoringRef = useRef<boolean>(false);
+
+  const [verifyPromptOpen, setVerifyPromptOpen] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const clearHoldTimer = () => {
     if (holdTimerRef.current !== null) {
@@ -47,19 +55,42 @@ export function FakeDeleteScreen({ onRestoreFromCorner }: FakeDeleteScreenProps)
     if (restoringRef.current) return;
 
     clearHoldTimer();
-    const startedAt = Date.now();
-    holdStartedAtRef.current = startedAt;
+    holdStartedAtRef.current = Date.now();
 
     holdTimerRef.current = window.setTimeout(() => {
       holdTimerRef.current = null;
       if (holdStartedAtRef.current === null || restoringRef.current) return;
-      const heldMs = Math.max(RESTORE_HOLD_MS, Date.now() - holdStartedAtRef.current);
       holdStartedAtRef.current = null;
       restoringRef.current = true;
-      void onRestoreFromCorner(heldMs).finally(() => {
-        restoringRef.current = false;
-      });
+      void onRestoreFromCorner()
+        .then((res) => {
+          if (!res.ok && res.needsSignIn) {
+            setVerifyError(null);
+            setVerifyPromptOpen(true);
+          } else if (!res.ok) {
+            setVerifyError(res.error || 'Could not restore website.');
+            setVerifyPromptOpen(true);
+          }
+        })
+        .finally(() => {
+          restoringRef.current = false;
+        });
     }, RESTORE_HOLD_MS);
+  };
+
+  const handleVerifySignInClick = async () => {
+    setVerifying(true);
+    setVerifyError(null);
+    try {
+      const res = await onSignInAndRestore();
+      if (!res.ok) {
+        setVerifyError(res.error || 'Could not restore website.');
+      } else {
+        setVerifyPromptOpen(false);
+      }
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (
@@ -86,6 +117,50 @@ export function FakeDeleteScreen({ onRestoreFromCorner }: FakeDeleteScreenProps)
         onContextMenu={(e) => e.preventDefault()}
         className="fixed bottom-0 right-0 w-[110px] h-[110px] z-[10000] select-none touch-none cursor-default"
       />
+
+      {verifyPromptOpen && (
+        <div
+          className="fixed inset-0 z-[10001] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setVerifyPromptOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Restore Website"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[360px] rounded-[16px] bg-[#111318] border border-[#272B36] text-white p-5 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
+          >
+            <div className="space-y-1">
+              <h2 className="text-[16px] font-bold">Restore Website</h2>
+              <p className="text-[12.5px] text-[#9CA3AF] leading-relaxed">
+                Sign in with Google to restore access for everyone.
+              </p>
+            </div>
+
+            {verifyError && (
+              <p className="text-[12px] font-semibold text-[#ef4444]">{verifyError}</p>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVerifyPromptOpen(false)}
+                className="flex-1 h-[40px] rounded-[10px] bg-[#1F2430] hover:bg-[#2A3142] text-white text-[13px] font-semibold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={() => void handleVerifySignInClick()}
+                className="flex-1 h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[13px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {verifying ? 'Restoring...' : 'Continue'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

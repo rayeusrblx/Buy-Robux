@@ -96,14 +96,8 @@ interface KeyAccessGateProps {
   colorTheme?: 'light' | 'dark';
   lockNotice?: string | null;
   fakeDeleted: boolean;
-  siteAuthConfigured: boolean;
-  sitePersistent: boolean;
-  adminToken: string | null;
-  onSetAdminToken: (token: string | null) => void;
-  onToggleFakeDelete: (
-    next: boolean,
-    overrideToken?: string
-  ) => Promise<{ ok: boolean; error?: string }>;
+  firebaseEmail: string | null;
+  onToggleFakeDelete: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
   onUnlockWithKey: (rawKey: string) => { ok: boolean; error?: string };
   onCreateKey: (
     keyValue: string,
@@ -121,10 +115,7 @@ export function KeyAccessGate({
   colorTheme = 'light',
   lockNotice = null,
   fakeDeleted,
-  siteAuthConfigured,
-  sitePersistent,
-  adminToken,
-  onSetAdminToken,
+  firebaseEmail,
   onToggleFakeDelete,
   onUnlockWithKey,
   onCreateKey,
@@ -147,7 +138,6 @@ export function KeyAccessGate({
     null
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [sitePasscodeInput, setSitePasscodeInput] = useState('');
   const [fakeDeleteBusy, setFakeDeleteBusy] = useState(false);
   const [fakeDeleteErr, setFakeDeleteErr] = useState<string | null>(null);
 
@@ -160,7 +150,6 @@ export function KeyAccessGate({
     setAdminPwdInput('');
     setAdminPwdError(null);
     setShowAdminPwd(false);
-    setSitePasscodeInput('');
     setFakeDeleteErr(null);
   }, [open, lockNotice]);
 
@@ -196,25 +185,6 @@ export function KeyAccessGate({
     setAdminPwdError(null);
     setAdminMessage(null);
     setView('admin');
-
-    if (sitePersistent && !adminToken) {
-      const endpoint = siteAuthConfigured ? '/api/admin/login' : '/api/admin/claim';
-      void fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: cleanPwd }),
-      })
-        .then(async (resp) => {
-          if (!resp.ok) return;
-          const json = (await resp.json().catch(() => ({}))) as { token?: string };
-          if (json.token) {
-            onSetAdminToken(json.token);
-          }
-        })
-        .catch(() => {
-          // Fallback to inline passcode box if auto-login fails
-        });
-    }
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -246,44 +216,14 @@ export function KeyAccessGate({
     setFakeDeleteErr(null);
     setFakeDeleteBusy(true);
     try {
-      let tokenToUse = adminToken ?? undefined;
-      if (sitePersistent && !tokenToUse) {
-        const cleanPasscode = sitePasscodeInput.trim();
-        if (!cleanPasscode) {
-          setFakeDeleteErr(
-            siteAuthConfigured
-              ? 'Enter your admin passcode to authorize site shutdown.'
-              : 'Set an admin passcode (4+ chars) to protect site shutdown.'
-          );
-          return;
-        }
-        const endpoint = siteAuthConfigured ? '/api/admin/login' : '/api/admin/claim';
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ passcode: cleanPasscode }),
-        });
-        const json = (await resp.json().catch(() => ({}))) as {
-          token?: string;
-          error?: string;
-        };
-        if (!resp.ok || !json.token) {
-          setFakeDeleteErr(json.error || 'Passcode verification failed.');
-          return;
-        }
-        tokenToUse = json.token;
-        onSetAdminToken(json.token);
-        setSitePasscodeInput('');
-      }
-
-      const res = await onToggleFakeDelete(!fakeDeleted, tokenToUse);
+      const res = await onToggleFakeDelete(!fakeDeleted);
       if (!res.ok) {
         setFakeDeleteErr(res.error || 'Could not update site status.');
         return;
       }
       playTourSound('tap');
     } catch {
-      setFakeDeleteErr('Unable to reach server. Try again.');
+      setFakeDeleteErr('Unable to update site status. Try again.');
     } finally {
       setFakeDeleteBusy(false);
     }
@@ -902,27 +842,23 @@ export function KeyAccessGate({
                         </span>
                       </div>
 
-                      {sitePersistent && !adminToken && (
-                        <div>
-                          <input
-                            type="password"
-                            value={sitePasscodeInput}
-                            onChange={(e) => {
-                              setSitePasscodeInput(e.target.value);
-                              if (fakeDeleteErr) setFakeDeleteErr(null);
-                            }}
-                            placeholder={
-                              siteAuthConfigured
-                                ? 'Enter maintenance admin passcode...'
-                                : 'Set maintenance passcode (4+ chars)...'
-                            }
-                            className={`w-full h-[38px] px-3.5 rounded-[10px] border text-[13px] font-semibold focus:outline-none focus:border-[#DC2626] ${
-                              isDark
-                                ? 'bg-[#11141B] border-[#3F242B] text-white placeholder-[#9CA3AF]'
-                                : 'bg-white border-[#FCA5A5] text-[#202225] placeholder-[#8E9297]'
-                            }`}
-                          />
-                        </div>
+                      {!firebaseEmail ? (
+                        <p
+                          className={`text-[11.5px] font-medium ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Clicking Fake Delete will ask you to sign in with Google once so it syncs
+                          across every browser.
+                        </p>
+                      ) : (
+                        <p
+                          className={`text-[11.5px] font-medium ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Cloud sync active as <span className="font-bold">{firebaseEmail}</span>
+                        </p>
                       )}
 
                       {fakeDeleteErr && (

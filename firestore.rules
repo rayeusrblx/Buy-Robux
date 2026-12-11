@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'raijuytplayz@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSiteStatus(data) {
+      return data.keys().hasAll(['fakeDeleted', 'updatedAt']) &&
+        data.keys().hasOnly(['fakeDeleted', 'updatedAt']) &&
+        data.fakeDeleted is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    // Global maintenance status document (non-PII): readable by any visitor, controlled writes
+    match /site_status/{statusId} {
+      allow get: if isValidId(statusId) && statusId == 'global';
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(statusId) &&
+        statusId == 'global' &&
+        isValidSiteStatus(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(statusId) &&
+        statusId == 'global' &&
+        isValidSiteStatus(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fakeDeleted', 'updatedAt']) &&
+        (
+          isAdmin() ||
+          (existing().fakeDeleted == true && incoming().fakeDeleted == false)
+        );
+      allow delete: if false;
+    }
+
+    // Private admin records: never writable or listable from client
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

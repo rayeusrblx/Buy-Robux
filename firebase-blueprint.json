@@ -1,0 +1,50 @@
+{
+  "entities": {
+    "SiteStatus": {
+      "title": "SiteStatus",
+      "description": "Global site maintenance and Fake Delete state shared across all visitors and browsers.",
+      "type": "object",
+      "properties": {
+        "fakeDeleted": {
+          "type": "boolean",
+          "description": "Whether the website is currently replaced by the black maintenance screen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last maintenance state change."
+        }
+      },
+      "required": ["fakeDeleted", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified admin email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/site_status/{statusId}": {
+      "schema": { "$ref": "#/entities/SiteStatus" },
+      "description": "Publicly readable global maintenance status document (doc ID 'global') managed by admin or restored via 5-second hold."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Private admin allowlist documents restricted to owner/admin reads and locked against client writes."
+    }
+  }
+}

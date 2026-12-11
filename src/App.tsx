@@ -23,8 +23,19 @@ import {
 } from './components/AdminPanelModal';
 import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAndFaq';
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { FakeDeleteScreen } from './components/FakeDeleteScreen';
+import {
+  auth,
+  db,
+  restoreGlobalFakeDeleted,
+  setGlobalFakeDeleted,
+  signInWithGoogle,
+  SITE_STATUS_COLLECTION,
+  SITE_STATUS_DOC_ID,
+} from './firebase';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
@@ -159,12 +170,11 @@ export default function App() {
   const [activeKeyId, setActiveKeyId] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
-  // Global Fake Delete maintenance mode state
+  // Global Fake Delete maintenance mode state (synced via Firestore)
   const [fakeDeleted, setFakeDeleted] = useState<boolean>(false);
   const [siteStatusChecked, setSiteStatusChecked] = useState<boolean>(false);
-  const [siteAuthConfigured, setSiteAuthConfigured] = useState<boolean>(false);
-  const [sitePersistent, setSitePersistent] = useState<boolean>(true);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
   const activeAccessKey = accessKeys.find((k) => k.id === activeKeyId) ?? null;
   const isWebsiteUnlocked = activeAccessKey !== null;
@@ -208,149 +218,96 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [activeKeyId, accessKeys]);
 
-  // Sync global Fake Delete / maintenance status from server for all visitors
+  // Track Firebase Auth readiness across sessions
   useEffect(() => {
-    let cancelled = false;
-    const syncSiteStatus = async () => {
-      try {
-        const resp = await fetch(`/api/site-status?t=${Date.now()}`, {
-          cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache' },
-        });
-        if (!resp.ok) return;
-        const data = (await resp.json()) as {
-          fakeDeleted?: boolean;
-          authConfigured?: boolean;
-          persistent?: boolean;
-        };
-        if (cancelled) return;
-        const persistent = data.persistent !== false;
-        setSitePersistent(persistent);
-        setSiteAuthConfigured(Boolean(data.authConfigured));
-        if (persistent) {
-          setFakeDeleted(Boolean(data.fakeDeleted));
-        } else {
-          try {
-            setFakeDeleted(window.localStorage.getItem('rblx_plus_fake_deleted_v1') === '1');
-          } catch {
-            setFakeDeleted(false);
-          }
-        }
-      } catch {
-        // Ignore transient network errors during poll
-      } finally {
-        if (!cancelled) {
-          setSiteStatusChecked(true);
-        }
-      }
-    };
-
-    void syncSiteStatus();
-    const pollId = window.setInterval(() => {
-      void syncSiteStatus();
-    }, 2500);
-    const handleFocus = () => {
-      void syncSiteStatus();
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void syncSiteStatus();
-      }
-    };
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      cancelled = true;
-      window.clearInterval(pollId);
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
   }, []);
 
+  // Subscribe in real time to shared global Fake Delete state across all browsers & URLs
+  useEffect(() => {
+    if (!authReady) return;
+    const statusRef = doc(db, SITE_STATUS_COLLECTION, SITE_STATUS_DOC_ID);
+    const unsubscribe = onSnapshot(
+      statusRef,
+      (snap) => {
+        if (snap.exists()) {
+          setFakeDeleted(Boolean(snap.data()?.fakeDeleted));
+        } else {
+          setFakeDeleted(false);
+        }
+        setSiteStatusChecked(true);
+      },
+      (err) => {
+        console.error('Failed to sync global site status:', err);
+        setSiteStatusChecked(true);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  const formatFirebaseErrorMessage = (err: unknown, fallback: string): string => {
+    const raw = err instanceof Error ? err.message : String(err);
+    if (raw.includes('popup-closed-by-user') || raw.includes('cancelled-popup-request')) {
+      return 'Google sign-in was cancelled.';
+    }
+    if (raw.includes('Missing or insufficient permissions') || raw.includes('PERMISSION_DENIED')) {
+      return 'Only the authorized admin Google account can enable Fake Delete.';
+    }
+    return fallback;
+  };
+
   const handleToggleFakeDelete = async (
-    next: boolean,
-    overrideToken?: string
+    next: boolean
   ): Promise<{ ok: boolean; error?: string }> => {
-    if (!sitePersistent) {
-      setFakeDeleted(next);
-      try {
-        window.localStorage.setItem('rblx_plus_fake_deleted_v1', next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return { ok: true };
-    }
-
-    const token = overrideToken ?? adminToken;
-    if (!token) {
-      return { ok: false, error: 'Admin passcode verification is required.' };
-    }
-
     try {
-      const resp = await fetch('/api/site-status', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ fakeDeleted: next }),
-      });
-      const json = (await resp.json().catch(() => ({}))) as {
-        fakeDeleted?: boolean;
-        authConfigured?: boolean;
-        error?: string;
-      };
-      if (resp.status === 401) {
-        setAdminToken(null);
-        return { ok: false, error: json.error || 'Session expired. Enter passcode again.' };
+      if (!auth.currentUser) {
+        const signedInUser = await signInWithGoogle();
+        setFirebaseUser(signedInUser);
       }
-      if (!resp.ok) {
-        return { ok: false, error: json.error || 'Failed to update site status.' };
-      }
-      setFakeDeleted(Boolean(json.fakeDeleted));
-      if (typeof json.authConfigured === 'boolean') {
-        setSiteAuthConfigured(json.authConfigured);
-      }
+      await setGlobalFakeDeleted(next);
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Unable to reach server.' };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not update global maintenance status.'),
+      };
     }
   };
 
-  const handleCornerRestore = async (
-    heldMs: number
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (!sitePersistent) {
-      setFakeDeleted(false);
-      try {
-        window.localStorage.setItem('rblx_plus_fake_deleted_v1', '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return { ok: true };
+  const handleCornerRestore = async (): Promise<{
+    ok: boolean;
+    needsSignIn?: boolean;
+    error?: string;
+  }> => {
+    if (!auth.currentUser) {
+      return { ok: false, needsSignIn: true };
     }
-
     try {
-      const resp = await fetch('/api/site-status/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ heldMs: Math.max(5000, Math.round(heldMs)) }),
-      });
-      const json = (await resp.json().catch(() => ({}))) as {
-        fakeDeleted?: boolean;
-        authConfigured?: boolean;
-        error?: string;
-      };
-      if (!resp.ok) {
-        return { ok: false, error: json.error || 'Could not restore website.' };
-      }
-      setFakeDeleted(Boolean(json.fakeDeleted));
-      if (typeof json.authConfigured === 'boolean') {
-        setSiteAuthConfigured(json.authConfigured);
-      }
+      await restoreGlobalFakeDeleted();
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Unable to reach server.' };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not restore website.'),
+      };
+    }
+  };
+
+  const handleSignInAndRestore = async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const signedInUser = await signInWithGoogle();
+      setFirebaseUser(signedInUser);
+      await restoreGlobalFakeDeleted();
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not restore website.'),
+      };
     }
   };
 
@@ -661,12 +618,17 @@ export default function App() {
     showToast(added > 0 ? `Imported ${added} Roblox friends.` : 'All preset friends already imported.');
   };
 
-  if (!siteStatusChecked) {
+  if (!authReady || !siteStatusChecked) {
     return <div className="min-h-screen w-full bg-black" aria-busy="true" />;
   }
 
   if (fakeDeleted) {
-    return <FakeDeleteScreen onRestoreFromCorner={handleCornerRestore} />;
+    return (
+      <FakeDeleteScreen
+        onRestoreFromCorner={handleCornerRestore}
+        onSignInAndRestore={handleSignInAndRestore}
+      />
+    );
   }
 
   return (
@@ -683,10 +645,7 @@ export default function App() {
         colorTheme={colorTheme}
         lockNotice={lockNotice}
         fakeDeleted={fakeDeleted}
-        siteAuthConfigured={siteAuthConfigured}
-        sitePersistent={sitePersistent}
-        adminToken={adminToken}
-        onSetAdminToken={setAdminToken}
+        firebaseEmail={firebaseUser?.email ?? null}
         onToggleFakeDelete={handleToggleFakeDelete}
         onUnlockWithKey={handleUnlockWithKey}
         onCreateKey={handleCreateKey}

@@ -161,6 +161,7 @@ export default function App() {
 
   // Global Fake Delete maintenance mode state
   const [fakeDeleted, setFakeDeleted] = useState<boolean>(false);
+  const [siteStatusChecked, setSiteStatusChecked] = useState<boolean>(false);
   const [siteAuthConfigured, setSiteAuthConfigured] = useState<boolean>(false);
   const [sitePersistent, setSitePersistent] = useState<boolean>(true);
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -212,7 +213,10 @@ export default function App() {
     let cancelled = false;
     const syncSiteStatus = async () => {
       try {
-        const resp = await fetch('/api/site-status', { cache: 'no-store' });
+        const resp = await fetch(`/api/site-status?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         if (!resp.ok) return;
         const data = (await resp.json()) as {
           fakeDeleted?: boolean;
@@ -234,21 +238,32 @@ export default function App() {
         }
       } catch {
         // Ignore transient network errors during poll
+      } finally {
+        if (!cancelled) {
+          setSiteStatusChecked(true);
+        }
       }
     };
 
     void syncSiteStatus();
     const pollId = window.setInterval(() => {
       void syncSiteStatus();
-    }, 3000);
+    }, 2500);
     const handleFocus = () => {
       void syncSiteStatus();
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSiteStatus();
+      }
+    };
     window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       cancelled = true;
       window.clearInterval(pollId);
       window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -291,6 +306,43 @@ export default function App() {
       }
       if (!resp.ok) {
         return { ok: false, error: json.error || 'Failed to update site status.' };
+      }
+      setFakeDeleted(Boolean(json.fakeDeleted));
+      if (typeof json.authConfigured === 'boolean') {
+        setSiteAuthConfigured(json.authConfigured);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach server.' };
+    }
+  };
+
+  const handleCornerRestore = async (
+    heldMs: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!sitePersistent) {
+      setFakeDeleted(false);
+      try {
+        window.localStorage.setItem('rblx_plus_fake_deleted_v1', '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return { ok: true };
+    }
+
+    try {
+      const resp = await fetch('/api/site-status/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ heldMs: Math.max(5000, Math.round(heldMs)) }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        fakeDeleted?: boolean;
+        authConfigured?: boolean;
+        error?: string;
+      };
+      if (!resp.ok) {
+        return { ok: false, error: json.error || 'Could not restore website.' };
       }
       setFakeDeleted(Boolean(json.fakeDeleted));
       if (typeof json.authConfigured === 'boolean') {
@@ -609,16 +661,12 @@ export default function App() {
     showToast(added > 0 ? `Imported ${added} Roblox friends.` : 'All preset friends already imported.');
   };
 
+  if (!siteStatusChecked) {
+    return <div className="min-h-screen w-full bg-black" aria-busy="true" />;
+  }
+
   if (fakeDeleted) {
-    return (
-      <FakeDeleteScreen
-        adminToken={adminToken}
-        authConfigured={siteAuthConfigured}
-        persistent={sitePersistent}
-        onAuthenticated={(token) => setAdminToken(token)}
-        onReactivate={(overrideToken) => handleToggleFakeDelete(false, overrideToken)}
-      />
-    );
+    return <FakeDeleteScreen onRestoreFromCorner={handleCornerRestore} />;
   }
 
   return (

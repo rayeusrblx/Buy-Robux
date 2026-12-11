@@ -497,7 +497,9 @@ async function startServer() {
   app.get('/api/site-status', (_req, res) => {
     const envSet = getEnvPasscode().length > 0;
     const claimed = Boolean(siteState.adminPasscodeHash);
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.json({
       fakeDeleted: siteState.fakeDeleted,
       updatedAt: siteState.updatedAt,
@@ -582,6 +584,30 @@ async function startServer() {
       fakeDeleted: siteState.fakeDeleted,
       updatedAt: siteState.updatedAt,
       authConfigured: true,
+      persistent: true,
+    });
+  });
+
+  app.post('/api/site-status/restore', (req, res) => {
+    if (!checkRateLimit(req)) {
+      res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
+      return;
+    }
+    const heldMs = typeof req.body?.heldMs === 'number' ? req.body.heldMs : 0;
+    if (!Number.isFinite(heldMs) || heldMs < 5000) {
+      res.status(400).json({ error: 'Hold for 5 seconds to restore.' });
+      return;
+    }
+    siteState = {
+      ...siteState,
+      fakeDeleted: false,
+      updatedAt: Date.now(),
+    };
+    savePersistedSiteState(siteState);
+    res.json({
+      fakeDeleted: false,
+      updatedAt: siteState.updatedAt,
+      authConfigured: getEnvPasscode().length > 0 || Boolean(siteState.adminPasscodeHash),
       persistent: true,
     });
   });

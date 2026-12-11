@@ -185,7 +185,8 @@ export function KeyAccessGate({
 
   const handleAdminPasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminPwdInput.trim() !== ADMIN_PANEL_PASSWORD) {
+    const cleanPwd = adminPwdInput.trim();
+    if (cleanPwd !== ADMIN_PANEL_PASSWORD) {
       playTourSound('tap');
       setAdminPwdError('Incorrect password. Please try again.');
       return;
@@ -195,6 +196,25 @@ export function KeyAccessGate({
     setAdminPwdError(null);
     setAdminMessage(null);
     setView('admin');
+
+    if (sitePersistent && !adminToken) {
+      const endpoint = siteAuthConfigured ? '/api/admin/login' : '/api/admin/claim';
+      void fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: cleanPwd }),
+      })
+        .then(async (resp) => {
+          if (!resp.ok) return;
+          const json = (await resp.json().catch(() => ({}))) as { token?: string };
+          if (json.token) {
+            onSetAdminToken(json.token);
+          }
+        })
+        .catch(() => {
+          // Fallback to inline passcode box if auto-login fails
+        });
+    }
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -867,8 +887,8 @@ export function KeyAccessGate({
                             }`}
                           >
                             Enabling <span className="font-bold">Fake Delete</span> replaces the
-                            entire website for everyone with a black maintenance screen until you
-                            re-activate it.
+                            entire website for everyone with a black maintenance screen until
+                            restored.
                           </p>
                         </div>
                         <span

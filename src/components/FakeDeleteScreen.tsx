@@ -1,13 +1,10 @@
-import React, { useRef, useState } from 'react';
-import { Lock, Power, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
 
 interface FakeDeleteScreenProps {
-  adminToken: string | null;
-  authConfigured: boolean;
-  persistent: boolean;
-  onAuthenticated: (token: string) => void;
-  onReactivate: (overrideToken?: string) => Promise<{ ok: boolean; error?: string }>;
+  onRestoreFromCorner: (heldMs: number) => Promise<{ ok: boolean; error?: string }>;
 }
+
+const RESTORE_HOLD_MS = 5000;
 
 export function GitHubCatLogo({ className = 'w-[80px] h-[80px]' }: { className?: string }) {
   return (
@@ -26,96 +23,43 @@ export function GitHubCatLogo({ className = 'w-[80px] h-[80px]' }: { className?:
   );
 }
 
-export function FakeDeleteScreen({
-  adminToken,
-  authConfigured,
-  persistent,
-  onAuthenticated,
-  onReactivate,
-}: FakeDeleteScreenProps) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [passcode, setPasscode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+export function FakeDeleteScreen({ onRestoreFromCorner }: FakeDeleteScreenProps) {
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartedAtRef = useRef<number | null>(null);
+  const restoringRef = useRef<boolean>(false);
 
-  const logoClicksRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
-
-  const handleLogoClick = () => {
-    const now = Date.now();
-    if (now - logoClicksRef.current.lastAt > 1200) {
-      logoClicksRef.current = { count: 1, lastAt: now };
-    } else {
-      logoClicksRef.current = { count: logoClicksRef.current.count + 1, lastAt: now };
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
     }
-    if (logoClicksRef.current.count >= 3) {
-      logoClicksRef.current = { count: 0, lastAt: 0 };
-      setError(null);
-      setPasscode('');
-      setModalOpen(true);
-    }
+    holdStartedAtRef.current = null;
   };
 
-  const handleReactivateDirect = async () => {
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await onReactivate();
-      if (!res.ok) {
-        setError(res.error || 'Could not re-activate the website.');
-      } else {
-        setModalOpen(false);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  useEffect(() => {
+    return () => {
+      clearHoldTimer();
+    };
+  }, []);
 
-  const handleSubmitPasscode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = passcode.trim();
-    if (!clean) {
-      setError('Enter your admin passcode.');
-      return;
-    }
+  const handleCornerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (restoringRef.current) return;
 
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (!persistent) {
-        const res = await onReactivate();
-        if (!res.ok) {
-          setError(res.error || 'Could not re-activate the website.');
-        } else {
-          setModalOpen(false);
-        }
-        return;
-      }
+    clearHoldTimer();
+    const startedAt = Date.now();
+    holdStartedAtRef.current = startedAt;
 
-      const endpoint = authConfigured ? '/api/admin/login' : '/api/admin/claim';
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: clean }),
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      if (holdStartedAtRef.current === null || restoringRef.current) return;
+      const heldMs = Math.max(RESTORE_HOLD_MS, Date.now() - holdStartedAtRef.current);
+      holdStartedAtRef.current = null;
+      restoringRef.current = true;
+      void onRestoreFromCorner(heldMs).finally(() => {
+        restoringRef.current = false;
       });
-      const json = (await resp.json().catch(() => ({}))) as { token?: string; error?: string };
-      if (!resp.ok || !json.token) {
-        setError(json.error || 'Incorrect admin passcode.');
-        return;
-      }
-
-      onAuthenticated(json.token);
-      const res = await onReactivate(json.token);
-      if (!res.ok) {
-        setError(res.error || 'Could not re-activate the website.');
-        return;
-      }
-      setPasscode('');
-      setModalOpen(false);
-    } catch {
-      setError('Unable to reach server. Try again.');
-    } finally {
-      setSubmitting(false);
-    }
+    }, RESTORE_HOLD_MS);
   };
 
   return (
@@ -124,109 +68,24 @@ export function FakeDeleteScreen({
       role="main"
       aria-label="Website maintenance"
     >
-      <button
-        type="button"
-        onClick={handleLogoClick}
-        aria-label="Maintenance status"
-        className="text-white focus:outline-none cursor-default"
-      >
+      <div className="text-white">
         <GitHubCatLogo className="w-[82px] h-[82px] text-white" />
-      </button>
+      </div>
 
       <p className="mt-6 text-white text-[18px] sm:text-[20px] font-semibold tracking-[-0.01em] text-center">
         Website shut down for matinence.
       </p>
 
-      {/* Subtle corner admin access trigger to re-activate */}
-      <button
-        type="button"
-        onClick={() => {
-          setError(null);
-          setPasscode('');
-          setModalOpen(true);
-        }}
-        aria-label="Admin access"
-        title="Admin"
-        className="fixed bottom-4 right-4 p-2 rounded-[8px] text-white/15 hover:text-white/60 transition-colors cursor-pointer"
-      >
-        <Lock className="w-4 h-4" />
-      </button>
-
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setModalOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Re-activate Website"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[380px] rounded-[16px] bg-[#111318] border border-[#272B36] text-white p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
-          >
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <Power className="w-4 h-4 text-[#10B981]" />
-                <h2 className="text-[16px] font-bold">Re-activate Website</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Close"
-                className="p-1 rounded-[7px] text-[#9CA3AF] hover:text-white hover:bg-[#1E232E] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {adminToken || !persistent ? (
-              <div className="space-y-4">
-                <p className="text-[13px] text-[#9CA3AF] leading-relaxed">
-                  Turn off Fake Delete to restore the website for all visitors immediately.
-                </p>
-                {error && <p className="text-[12px] font-semibold text-[#ef4444]">{error}</p>}
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleReactivateDirect()}
-                  className="w-full h-[42px] rounded-[10px] bg-[#10B981] hover:bg-[#059669] text-white text-[14px] font-bold transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  {submitting ? 'Re-activating...' : 'Re-activate Website'}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitPasscode} className="space-y-3.5">
-                <p className="text-[12.5px] text-[#9CA3AF] leading-relaxed">
-                  Enter your admin passcode to turn off Fake Delete and restore access for everyone.
-                </p>
-
-                <div>
-                  <input
-                    type="password"
-                    autoFocus
-                    value={passcode}
-                    onChange={(e) => {
-                      setPasscode(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="Enter admin passcode..."
-                    className="w-full h-[42px] px-3.5 rounded-[10px] bg-[#0B0D11] border border-[#2A3142] text-white text-[14px] font-semibold placeholder-[#6B7280] focus:outline-none focus:border-[#2558FF]"
-                  />
-                  {error && <p className="mt-1.5 text-[12px] font-semibold text-[#ef4444]">{error}</p>}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full h-[42px] rounded-[10px] bg-[#10B981] hover:bg-[#059669] text-white text-[14px] font-bold transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  {submitting ? 'Verifying...' : 'Re-activate Website'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Hidden 5-second continuous hold area in bottom-right corner */}
+      <div
+        aria-hidden="true"
+        onPointerDown={handleCornerPointerDown}
+        onPointerUp={clearHoldTimer}
+        onPointerLeave={clearHoldTimer}
+        onPointerCancel={clearHoldTimer}
+        onContextMenu={(e) => e.preventDefault()}
+        className="fixed bottom-0 right-0 w-[110px] h-[110px] z-[10000] select-none touch-none cursor-default"
+      />
     </div>
   );
 }

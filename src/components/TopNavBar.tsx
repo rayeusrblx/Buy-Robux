@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CirclePlay, Search, ShoppingBag, Store, Users, X } from 'lucide-react';
 import { RobloxPlusHexIcon, RobloxSelectLogo, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
 import { formatRobuxDisplay } from './AdminPanelModal';
-import { SEARCH_DIRECTORY } from '../data/plans';
 
 export type TopTab = 'Charts' | 'Marketplace' | 'Create' | 'Robux';
 
@@ -37,7 +36,7 @@ interface TopNavBarProps {
   onRobuxMenuAction: (action: RobuxMenuAction) => void;
   onGearMenuAction: (action: GearMenuAction) => void;
   onOpenDownload: () => void;
-  onSearchAction: (action: 'plus' | 'plus-500' | 'plus-1000' | 'adopt-me' | 'send-robux') => void;
+  onSearchAction?: (action: 'plus' | 'plus-500' | 'plus-1000' | 'adopt-me' | 'send-robux') => void;
   searchQueryValue?: string | null;
   onSearchCategory: (category: SearchCategory, query: string) => void;
 }
@@ -77,7 +76,6 @@ export function TopNavBar({
   onRobuxMenuAction,
   onGearMenuAction,
   onOpenDownload,
-  onSearchAction,
   searchQueryValue,
   onSearchCategory,
 }: TopNavBarProps) {
@@ -123,9 +121,6 @@ export function TopNavBar({
   }, [tourActive, onGearMenuOpenChange]);
 
   const trimmedQuery = query.trim();
-  const filteredResults = SEARCH_DIRECTORY.filter((item) =>
-    item.title.toLowerCase().includes(trimmedQuery.toLowerCase())
-  );
 
   const triggerCategorySearch = (category: SearchCategory) => {
     if (!trimmedQuery) return;
@@ -241,7 +236,7 @@ export function TopNavBar({
         </div>
 
         <AnimatePresence>
-          {searchFocused && (
+          {searchFocused && trimmedQuery.length > 0 && (
             <motion.div
               initial={{ opacity: 0, y: -4, scale: 0.99 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -253,8 +248,7 @@ export function TopNavBar({
                   : 'bg-white border-[#dcdfe4] divide-[#eceef2]'
               }`}
             >
-              {trimmedQuery ? (
-                <div className={`divide-y ${isDark ? 'divide-[#252B3B]' : 'divide-[#eceef2]'}`}>
+              <div className={`divide-y ${isDark ? 'divide-[#252B3B]' : 'divide-[#eceef2]'}`}>
                   {/* in Games */}
                   <button
                     type="button"
@@ -390,38 +384,6 @@ export function TopNavBar({
                     </span>
                   </button>
                 </div>
-              ) : (
-                <div className="py-1.5">
-                  {filteredResults.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        onSearchAction(item.action);
-                        setSearchFocused(false);
-                      }}
-                      className={`w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#f2f4f5]'
-                      }`}
-                    >
-                      <span
-                        className={`text-[12.5px] font-medium truncate ${
-                          isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
-                        }`}
-                      >
-                        {item.title}
-                      </span>
-                      <span
-                        className={`text-[11px] shrink-0 ${
-                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                        }`}
-                      >
-                        {item.category}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </motion.div>
           )}
         </AnimatePresence>

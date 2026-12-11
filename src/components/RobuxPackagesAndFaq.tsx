@@ -31,15 +31,17 @@ function PackageListBox({
   onSelectPackage,
   isDark,
   attachedTop = false,
+  forceMobile = false,
 }: {
   packages: RobuxPackage[];
   onSelectPackage: (pkg: RobuxPackage) => void;
   isDark: boolean;
   attachedTop?: boolean;
+  forceMobile?: boolean;
 }) {
   return (
     <div
-      className={`border px-6 py-[18px] transition-colors ${
+      className={`border ${forceMobile ? 'px-4 py-[14px]' : 'px-4 sm:px-6 py-[18px]'} transition-colors ${
         attachedTop ? 'rounded-b-[12px] rounded-t-none border-t-0' : 'rounded-[12px]'
       } ${
         isDark
@@ -51,10 +53,10 @@ function PackageListBox({
         {packages.map((pkg) => (
           <div
             key={pkg.id}
-            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 min-h-[41px]"
+            className={`flex ${forceMobile ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'} items-center justify-between gap-3 min-h-[41px]`}
           >
             {/* Left cluster: Main Robux amount + Strikethrough original + "+ X more" pill */}
-            <div className="flex items-center flex-wrap sm:flex-nowrap gap-3 min-w-0">
+            <div className={`flex items-center ${forceMobile ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'} gap-3 min-w-0`}>
               {/* Primary Robux amount */}
               <div className="inline-flex items-center gap-1.5 min-w-[106px]">
                 <RobuxRowIcon isDark={isDark} />
@@ -93,7 +95,7 @@ function PackageListBox({
             <button
               type="button"
               onClick={() => onSelectPackage(pkg)}
-              className={`w-full sm:w-[200px] h-[41px] rounded-[8px] text-[13.5px] font-bold transition-colors cursor-pointer shrink-0 tabular-nums ${
+              className={`${forceMobile ? 'w-full' : 'w-full sm:w-[200px]'} h-[41px] rounded-[8px] text-[13.5px] font-bold transition-colors cursor-pointer shrink-0 tabular-nums ${
                 isDark
                   ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
                   : 'bg-[#e3e4e9] hover:bg-[#d6d8df] active:bg-[#cacdd6] text-[#202225]'
@@ -111,9 +113,11 @@ function PackageListBox({
 export function RobuxPackagesAndFaq({
   onSelectPackage,
   colorTheme = 'light',
+  forceMobile = false,
 }: {
   onSelectPackage: (pkg: RobuxPackage) => void;
   colorTheme?: 'light' | 'dark';
+  forceMobile?: boolean;
 }) {
   const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({});
   const isDark = colorTheme === 'dark';
@@ -131,6 +135,7 @@ export function RobuxPackagesAndFaq({
           onSelectPackage={onSelectPackage}
           isDark={isDark}
           attachedTop
+          forceMobile={forceMobile}
         />
       </section>
 
@@ -148,6 +153,7 @@ export function RobuxPackagesAndFaq({
           packages={STANDARD_ROBUX_PACKAGES}
           onSelectPackage={onSelectPackage}
           isDark={isDark}
+          forceMobile={forceMobile}
         />
       </section>
 

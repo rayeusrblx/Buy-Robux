@@ -1,8 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CirclePlay, Search, ShoppingBag, Store, Users, X } from 'lucide-react';
-import { RobloxPlusHexIcon, RobloxSelectLogo, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
+import { CirclePlay, Menu, Search, ShoppingBag, Store, Users, X } from 'lucide-react';
+import {
+  RobloxPlusHexIcon,
+  RobloxSelectLogo,
+  RobloxTiltLogo,
+  UserAvatar,
+  VerifiedBadgeIcon,
+} from './RobloxIcons';
 import { formatRobuxDisplay } from './AdminPanelModal';
+import { DevicePreviewMode } from '../data/themes';
 
 export type TopTab = 'Charts' | 'Marketplace' | 'Create' | 'Robux';
 
@@ -39,6 +46,9 @@ interface TopNavBarProps {
   onSearchAction?: (action: 'plus' | 'plus-500' | 'plus-1000' | 'adopt-me' | 'send-robux') => void;
   searchQueryValue?: string | null;
   onSearchCategory: (category: SearchCategory, query: string) => void;
+  mobileSidebarOpen?: boolean;
+  onToggleMobileSidebar?: () => void;
+  deviceMode?: DevicePreviewMode;
 }
 
 const TOP_LINKS: TopTab[] = ['Charts', 'Marketplace', 'Create', 'Robux'];
@@ -78,14 +88,21 @@ export function TopNavBar({
   onOpenDownload,
   searchQueryValue,
   onSearchCategory,
+  mobileSidebarOpen = false,
+  onToggleMobileSidebar,
+  deviceMode = 'pc',
 }: TopNavBarProps) {
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [robuxMenuOpen, setRobuxMenuOpen] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+  const mobileSearchWrapRef = useRef<HTMLDivElement>(null);
   const robuxWrapRef = useRef<HTMLDivElement>(null);
   const gearWrapRef = useRef<HTMLDivElement>(null);
   const isDark = colorTheme === 'dark';
+  const isForceMobile = deviceMode === 'mobile';
+  const isForceIpad = deviceMode === 'ipad';
 
   useEffect(() => {
     if (typeof searchQueryValue === 'string') {
@@ -125,23 +142,63 @@ export function TopNavBar({
   const triggerCategorySearch = (category: SearchCategory) => {
     if (!trimmedQuery) return;
     setSearchFocused(false);
+    setMobileSearchOpen(false);
     onSearchCategory(category, trimmedQuery);
   };
 
   return (
     <header
-      className={`h-[40px] w-full border-b px-5 flex items-center gap-4 shrink-0 z-50 relative transition-colors ${
+      className={`h-[40px] w-full border-b ${
+        isForceMobile ? 'px-3 gap-2' : isForceIpad ? 'px-4 gap-3' : 'px-3 md:px-5 gap-2 md:gap-4'
+      } flex items-center shrink-0 z-50 relative transition-colors ${
         isDark
           ? 'bg-[#14171F] border-[#252A36] text-[#F3F4F6]'
           : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
       }`}
     >
-      {/* Left: Exact ROBLOX SELECT logo + 4 evenly spaced nav links */}
-      <div className="flex items-center gap-4 lg:gap-6 min-w-0 shrink-0">
+      {/* Left: Mobile (3 lines + tilted block icon) / PC (exact ROBLOX SELECT logo) + 4 nav links */}
+      <div
+        className={`flex items-center ${
+          isForceMobile ? 'gap-2' : isForceIpad ? 'gap-3' : 'gap-2 md:gap-4 lg:gap-6'
+        } min-w-0 shrink-0`}
+      >
+        {/* Mobile-only 3-lines menu button + sideways tilted Roblox block icon */}
+        <div
+          className={`${
+            isForceMobile ? 'flex' : isForceIpad ? 'hidden' : 'flex md:hidden'
+          } items-center gap-2 shrink-0`}
+        >
+          <button
+            type="button"
+            onClick={() => onToggleMobileSidebar?.()}
+            aria-expanded={mobileSidebarOpen}
+            aria-label={mobileSidebarOpen ? 'Close sidebar menu' : 'Open sidebar menu'}
+            className={`p-1 -ml-1 rounded-[6px] transition-colors cursor-pointer ${
+              isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+            }`}
+          >
+            <Menu className="w-[22px] h-[22px]" strokeWidth={2.2} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTopTab('Robux')}
+            aria-label="Roblox Home"
+            className={`p-0.5 rounded-[6px] transition-colors cursor-pointer ${
+              isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+            }`}
+          >
+            <RobloxTiltLogo className="w-[23px] h-[23px]" />
+          </button>
+        </div>
+
+        {/* Desktop/PC ROBLOX SELECT logo — unchanged on md+ */}
         <button
           type="button"
           onClick={() => onSelectTopTab('Robux')}
-          className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b5fff] rounded shrink-0"
+          className={`${
+            isForceMobile ? 'hidden' : isForceIpad ? 'inline-block' : 'hidden md:inline-block'
+          } cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b5fff] rounded shrink-0`}
           aria-label="Roblox Select Home"
         >
           <span className={isDark ? 'invert brightness-200 inline-block' : 'inline-block'}>
@@ -150,7 +207,13 @@ export function TopNavBar({
         </button>
 
         <nav
-          className="hidden md:flex items-center gap-6 lg:gap-11 xl:gap-[58px] ml-1 lg:ml-2"
+          className={`${
+            isForceMobile
+              ? 'hidden'
+              : isForceIpad
+                ? 'flex items-center gap-4 ml-1'
+                : 'hidden md:flex items-center gap-6 lg:gap-11 xl:gap-[58px] ml-1 lg:ml-2'
+          }`}
           aria-label="Primary navigation"
         >
           {TOP_LINKS.map((link) => {
@@ -160,7 +223,7 @@ export function TopNavBar({
                 key={link}
                 type="button"
                 onClick={() => onSelectTopTab(link)}
-                className={`text-[14px] leading-none py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`${isForceIpad ? 'text-[13px]' : 'text-[14px]'} leading-none py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   isDark
                     ? isActive
                       ? 'font-medium text-white'
@@ -178,7 +241,16 @@ export function TopNavBar({
       </div>
 
       {/* Center: Search bar */}
-      <div ref={searchWrapRef} className="relative flex-1 max-w-[376px] ml-2 lg:ml-7 hidden sm:block">
+      <div
+        ref={searchWrapRef}
+        className={`relative flex-1 ${
+          isForceMobile
+            ? 'hidden'
+            : isForceIpad
+              ? 'max-w-[200px] ml-2 block'
+              : 'max-w-[376px] ml-2 lg:ml-7 hidden sm:block'
+        }`}
+      >
         <div
           className={`flex items-center h-[28px] w-full border rounded-[8px] px-2.5 transition-colors ${
             isDark
@@ -389,12 +461,35 @@ export function TopNavBar({
         </AnimatePresence>
       </div>
 
-      {/* Right: Exact PFP + Display Name (+ Badges), Bell, Robux counter, Settings, Download CTA */}
-      <div className="ml-auto flex items-center gap-4 lg:gap-[22px] shrink-0">
+      {/* Right: Mobile Search trigger + Exact PFP + Display Name (+ Badges), Bell, Robux counter, Settings, Download CTA */}
+      <div
+        className={`ml-auto flex items-center ${
+          isForceMobile ? 'gap-2' : isForceIpad ? 'gap-2.5' : 'gap-2 sm:gap-4 lg:gap-[22px]'
+        } shrink-0`}
+      >
+        {/* Mobile-only compact search icon */}
+        <button
+          type="button"
+          onClick={() => {
+            setMobileSearchOpen((v) => !v);
+            setSearchFocused(true);
+          }}
+          aria-label="Search"
+          title="Search"
+          className={`${
+            isForceMobile ? 'inline-flex' : isForceIpad ? 'hidden' : 'sm:hidden'
+          } p-1 rounded-[6px] transition-colors cursor-pointer ${
+            isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+          }`}
+        >
+          <Search className="w-[19px] h-[19px]" strokeWidth={2.1} />
+        </button>
         <button
           type="button"
           onClick={() => onSelectTopTab('Robux')}
-          className="hidden lg:inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer"
+          className={`${
+            isForceMobile || isForceIpad ? 'hidden' : 'hidden lg:inline-flex'
+          } items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer`}
           title={displayName}
         >
           <UserAvatar size={28} src={avatarUrl} alt={displayName} />
@@ -578,11 +673,117 @@ export function TopNavBar({
         <button
           type="button"
           onClick={onOpenDownload}
-          className="bg-[#3b5fff] hover:bg-[#2c4ee6] active:bg-[#2242cc] text-white text-[12.5px] font-bold px-3.5 h-[30px] rounded-[8px] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center"
+          className={`bg-[#3b5fff] hover:bg-[#2c4ee6] active:bg-[#2242cc] text-white ${
+            isForceMobile
+              ? 'text-[11.5px] px-2.5 h-[28px]'
+              : 'text-[11.5px] sm:text-[12.5px] px-2.5 sm:px-3.5 h-[28px] sm:h-[30px]'
+          } font-bold rounded-[8px] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center`}
         >
           Download
         </button>
       </div>
+
+      {/* Mobile expandable search bar dropdown */}
+      <AnimatePresence>
+        {mobileSearchOpen && (
+          <motion.div
+            ref={mobileSearchWrapRef}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.14 }}
+            className={`${
+              isForceMobile ? 'block' : 'sm:hidden'
+            } fixed top-[40px] left-0 right-0 z-50 border-b px-3 py-2.5 shadow-md ${
+              isDark ? 'bg-[#14171F] border-[#252A36]' : 'bg-white border-[#dcdfe4]'
+            }`}
+          >
+            <div
+              className={`flex items-center h-[34px] w-full border rounded-[8px] px-2.5 ${
+                isDark
+                  ? 'bg-[#1D222E] border-[#2C3344] focus-within:border-[#4D77FF]'
+                  : 'bg-[#f4f5f7] border-[#dcdfe4] focus-within:border-[#b8bcc4] focus-within:bg-white'
+              }`}
+            >
+              <Search
+                className={`w-4 h-4 shrink-0 mr-2 ${isDark ? 'text-[#9CA3AF]' : 'text-[#65676b]'}`}
+              />
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && trimmedQuery) {
+                    e.preventDefault();
+                    triggerCategorySearch('people');
+                  } else if (e.key === 'Escape') {
+                    setMobileSearchOpen(false);
+                  }
+                }}
+                placeholder="Search Roblox users, games..."
+                className={`w-full bg-transparent text-[13.5px] focus:outline-none ${
+                  isDark ? 'text-white placeholder-[#9CA3AF]' : 'text-[#232527] placeholder-[#65676b]'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                aria-label="Close search"
+                className={`p-1 ml-1 rounded cursor-pointer ${
+                  isDark ? 'text-[#9CA3AF] hover:text-white' : 'text-[#65676b] hover:text-[#232527]'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {trimmedQuery.length > 0 && (
+              <div
+                className={`mt-2 rounded-[8px] border divide-y overflow-hidden ${
+                  isDark
+                    ? 'bg-[#171B24] border-[#2A3142] divide-[#252B3B]'
+                    : 'bg-white border-[#dcdfe4] divide-[#eceef2]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => triggerCategorySearch('people')}
+                  className={`w-full px-3.5 py-2.5 text-left text-[13.5px] flex items-center gap-2.5 cursor-pointer ${
+                    isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#f2f4f7]'
+                  }`}
+                >
+                  <span className="font-medium">{trimmedQuery}</span>
+                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#8e9297]'}>in People</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerCategorySearch('marketplace')}
+                  className={`w-full px-3.5 py-2.5 text-left text-[13.5px] flex items-center gap-2.5 cursor-pointer ${
+                    isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#f2f4f7]'
+                  }`}
+                >
+                  <span className="font-medium">{trimmedQuery}</span>
+                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#8e9297]'}>in Marketplace</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerCategorySearch('games')}
+                  className={`w-full px-3.5 py-2.5 text-left text-[13.5px] flex items-center gap-2.5 cursor-pointer ${
+                    isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#f2f4f7]'
+                  }`}
+                >
+                  <span className="font-medium">{trimmedQuery}</span>
+                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#8e9297]'}>in Games</span>
+                </button>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

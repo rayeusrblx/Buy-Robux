@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Check, Terminal, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Monitor, Smartphone, Tablet, Terminal, X } from 'lucide-react';
 import { SearchCategory, TopNavBar, TopTab, GearMenuAction, RobuxMenuAction } from './components/TopNavBar';
 import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
 import { MembershipCard } from './components/MembershipCard';
@@ -44,6 +44,7 @@ import { TransactionsView } from './components/TransactionsView';
 import {
   BuyRobuxUiStyle,
   ConfirmationTickColor,
+  DevicePreviewMode,
   FeaturedBundleId,
   GiftButtonColor,
   PageBgTheme,
@@ -164,6 +165,8 @@ export default function App() {
   const [outgoingRobux, setOutgoingRobux] = useState<number>(0);
   const [featuredBundle, setFeaturedBundle] = useState<FeaturedBundleId>('korblox-deathspeaker');
   const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
 
   // Website Access Key Gate state (locked on open until a valid key is confirmed)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>(loadInitialAccessKeys);
@@ -631,10 +634,12 @@ export default function App() {
     );
   }
 
-  return (
+  const appShell = (
     <div
       data-page-bg={isDark ? 'white' : pageBgTheme}
-      className={`min-h-screen w-full flex flex-col overflow-hidden transition-colors ${
+      className={`${
+        deviceMode === 'pc' ? 'min-h-screen w-full' : 'w-full h-full relative transform-gpu'
+      } flex flex-col overflow-hidden transition-colors ${
         isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
@@ -717,8 +722,12 @@ export default function App() {
         onOpenDownload={() => setInfoModalMode('download')}
         onSearchAction={handleSearchAction}
         searchQueryValue={peopleSearchQuery}
+        mobileSidebarOpen={mobileSidebarOpen}
+        onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
+        deviceMode={deviceMode}
         onSearchCategory={(category: SearchCategory, q: string) => {
           setTransactionsViewOpen(false);
+          setMobileSidebarOpen(false);
           if (category === 'people' || category === 'communities') {
             setPeopleSearchQuery(q);
           } else if (category === 'marketplace') {
@@ -735,7 +744,11 @@ export default function App() {
       />
 
       {/* Body: Sidebar + Main Viewport */}
-      <div className="flex flex-1 h-[calc(100vh-40px)] overflow-hidden">
+      <div
+        className={`flex flex-1 overflow-hidden ${
+          deviceMode === 'pc' ? 'h-[calc(100vh-40px)]' : 'min-h-0'
+        }`}
+      >
         <LeftSidebar
           activeNav={activeSidebarNav}
           onSelectNav={handleSelectSidebarNav}
@@ -748,17 +761,30 @@ export default function App() {
           robloxPlusBadge={robloxPlusBadge}
           sidebarProfileStyle={sidebarProfileStyle}
           colorTheme={colorTheme}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          activeTopTab={activeTopTab}
+          onSelectTopTab={(tab) => {
+            setPeopleSearchQuery(null);
+            setTransactionsViewOpen(false);
+            setActiveTopTab(tab);
+          }}
+          deviceMode={deviceMode}
         />
 
         <main
-          className={`flex-1 relative overflow-y-auto transition-colors ${
+          className={`flex-1 relative overflow-y-auto overflow-x-hidden transition-colors ${
             isDark ? 'bg-[#0E1117]' : 'bg-[var(--rblx-page-bg)]'
           }`}
         >
           {/* Floating Top-Right Robux Balance & Send Pill (Robux/Plus page only) */}
           {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && (
             <div
-              className={`absolute top-4 right-3 hidden sm:flex items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
+              className={`flex w-fit ml-auto mr-3 mt-3 ${
+                deviceMode === 'mobile'
+                  ? ''
+                  : 'sm:m-0 sm:w-auto sm:absolute sm:top-4 sm:right-3'
+              } items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
                 isDark
                   ? 'bg-[#171B24] border border-[#262B38]'
                   : 'bg-[var(--rblx-soft-card-bg)] border border-[var(--rblx-card-border)]'
@@ -958,7 +984,15 @@ export default function App() {
           ) : (
             <>
               {/* Hero Banner with Exact Extracted Wireframe Mesh */}
-              <section className="relative pt-[110px] lg:pt-[152px] pb-[56px] lg:pb-[74px] px-6 flex flex-col items-center justify-center">
+              <section
+                className={`relative px-6 flex flex-col items-center justify-center ${
+                  deviceMode === 'mobile'
+                    ? 'pt-[48px] pb-[28px]'
+                    : deviceMode === 'ipad'
+                      ? 'pt-[84px] pb-[44px]'
+                      : 'pt-[110px] lg:pt-[152px] pb-[56px] lg:pb-[74px]'
+                }`}
+              >
                 <div
                   className={
                     isDark
@@ -969,7 +1003,9 @@ export default function App() {
                   <HeroWireframeMesh />
                 </div>
                 <h1
-                  className={`relative z-10 text-center text-[36px] sm:text-[44px] font-extrabold leading-[1.09] tracking-[-0.025em] ${
+                  className={`relative z-10 text-center font-extrabold leading-[1.09] tracking-[-0.025em] ${
+                    deviceMode === 'mobile' ? 'text-[34px]' : 'text-[36px] sm:text-[44px]'
+                  } ${
                     isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
                   }`}
                 >
@@ -980,7 +1016,11 @@ export default function App() {
               </section>
 
               {/* Main Centered Content Column */}
-              <div className="max-w-[750px] mx-auto px-4 sm:px-0 pb-6">
+              <div
+                className={`max-w-[750px] mx-auto pb-6 ${
+                  deviceMode === 'mobile' ? 'px-4' : 'px-4 sm:px-0'
+                }`}
+              >
                 {/* Section 1: New on Roblox */}
                 <section aria-labelledby="new-on-roblox-heading">
                   <div className="flex items-center justify-between gap-4 mb-3.5">
@@ -1017,13 +1057,27 @@ export default function App() {
                         type="button"
                         onClick={() => setCarouselOffset((o) => Math.max(0, o - 1))}
                         aria-label="Previous membership plans"
-                        className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                        className={`${
+                          deviceMode === 'mobile'
+                            ? 'hidden'
+                            : deviceMode === 'ipad'
+                              ? 'flex'
+                              : 'hidden md:flex'
+                        } w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105`}
                       >
                         <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
                       </button>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div
+                      className={`grid gap-3 ${
+                        deviceMode === 'mobile'
+                          ? 'grid-cols-1'
+                          : deviceMode === 'ipad'
+                            ? 'grid-cols-2'
+                            : 'grid-cols-1 md:grid-cols-3'
+                      }`}
+                    >
                       {visiblePlans.map((plan) => (
                         <MembershipCard
                           key={plan.id}
@@ -1042,7 +1096,13 @@ export default function App() {
                         setCarouselOffset((o) => (o < maxOffset ? o + 1 : 0))
                       }
                       aria-label="More membership plans"
-                      className="hidden md:flex w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105"
+                      className={`${
+                        deviceMode === 'mobile'
+                          ? 'hidden'
+                          : deviceMode === 'ipad'
+                            ? 'flex'
+                            : 'hidden md:flex'
+                      } w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105`}
                     >
                       <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
                     </button>
@@ -1080,6 +1140,7 @@ export default function App() {
                 {/* Section 3 & 4: Robux Tiers, Robux packages & FAQ */}
                 <RobuxPackagesAndFaq
                   colorTheme={colorTheme}
+                  forceMobile={deviceMode === 'mobile'}
                   onSelectPackage={(pkg) => setSelectedPackage(pkg)}
                 />
               </div>
@@ -1103,6 +1164,7 @@ export default function App() {
       <ChatDrawer
         threads={chatThreads}
         colorTheme={colorTheme}
+        forceMobile={deviceMode === 'mobile'}
         onSendMessage={handleSendChatMessage}
       />
         </>
@@ -1295,6 +1357,11 @@ export default function App() {
           setTransactionsViewOpen(false);
           setActiveTopTab('Marketplace');
         }}
+        deviceMode={deviceMode}
+        onChangeDeviceMode={(mode) => {
+          setDeviceMode(mode);
+          setMobileSidebarOpen(false);
+        }}
         accessKeys={accessKeys}
         activeAccessKey={activeAccessKey}
         onLockWebsite={() => {
@@ -1325,6 +1392,74 @@ export default function App() {
           }, 6000);
         }}
       />
+      </div>
+    </div>
+  );
+
+  if (deviceMode === 'pc') {
+    return appShell;
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-[#0E1117] flex flex-col items-center justify-center p-2.5 sm:p-4 gap-3 overflow-hidden">
+      {/* Persistent Device Preview Bar so user can always switch between Mobile, iPad, or PC */}
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[12px] bg-[#171B24] border border-[#262B38] shadow-[0_8px_24px_rgba(0,0,0,0.45)] shrink-0 z-50">
+        <button
+          type="button"
+          onClick={() => {
+            setDeviceMode('mobile');
+            setMobileSidebarOpen(false);
+          }}
+          className={`px-3 py-1 rounded-[8px] text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            deviceMode === 'mobile'
+              ? 'bg-[#2558FF] text-white'
+              : 'text-[#D1D5DB] hover:bg-[#222836]'
+          }`}
+        >
+          <Smartphone className="w-3.5 h-3.5" />
+          <span>Mobile</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDeviceMode('ipad');
+            setMobileSidebarOpen(false);
+          }}
+          className={`px-3 py-1 rounded-[8px] text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            deviceMode === 'ipad'
+              ? 'bg-[#2558FF] text-white'
+              : 'text-[#D1D5DB] hover:bg-[#222836]'
+          }`}
+        >
+          <Tablet className="w-3.5 h-3.5" />
+          <span>iPad</span>
+        </button>
+
+        <div className="w-[1px] h-4 bg-[#262B38] mx-0.5" />
+
+        <button
+          type="button"
+          onClick={() => {
+            setDeviceMode('pc');
+            setMobileSidebarOpen(false);
+          }}
+          className="px-3 py-1 rounded-[8px] text-[12px] font-bold inline-flex items-center gap-1.5 bg-[#222836] hover:bg-[#2E3548] text-white transition-colors cursor-pointer"
+        >
+          <Monitor className="w-3.5 h-3.5" />
+          <span>Back to PC Mode</span>
+        </button>
+      </div>
+
+      {/* Centered Device Frame */}
+      <div
+        className={`relative overflow-hidden border-[6px] border-[#262B38] shadow-[0_24px_70px_rgba(0,0,0,0.65)] flex flex-col shrink-0 ${
+          deviceMode === 'mobile'
+            ? 'w-[390px] max-w-full h-[844px] max-h-[calc(100vh-76px)] rounded-[28px]'
+            : 'w-[820px] max-w-full h-[1000px] max-h-[calc(100vh-76px)] rounded-[22px]'
+        }`}
+      >
+        {appShell}
       </div>
     </div>
   );

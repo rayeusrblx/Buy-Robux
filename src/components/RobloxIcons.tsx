@@ -11,6 +11,24 @@ export function RobloxSelectLogo({ className = '' }: { className?: string }) {
   );
 }
 
+export function RobloxTiltLogo({ className = 'w-[22px] h-[22px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        transform="rotate(14 12 12)"
+        d="M4 4H20V20H4V4ZM9.6 9.6V14.4H14.4V9.6H9.6Z"
+      />
+    </svg>
+  );
+}
+
 export function UserAvatar({
   size = 24,
   src = '/assets/ui/flanguh-pfp.png',

@@ -19,6 +19,8 @@ export type BuyRobuxUiStyle = 'classic' | 'glass';
 
 export type FeaturedBundleId = 'korblox-deathspeaker' | 'headless-horseman';
 
+export type DevicePreviewMode = 'pc' | 'ipad' | 'mobile';
+
 export interface PageBgPreset {
   id: PageBgTheme;
   label: string;

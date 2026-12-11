@@ -1243,10 +1243,12 @@ export function BuyRobuxPackageModal({
 export function ChatDrawer({
   threads,
   colorTheme = 'light',
+  forceMobile = false,
   onSendMessage,
 }: {
   threads: ChatThread[];
   colorTheme?: 'light' | 'dark';
+  forceMobile?: boolean;
   onSendMessage: (threadId: string, text: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -1264,7 +1266,11 @@ export function ChatDrawer({
   };
 
   return (
-    <div className="fixed bottom-0 right-4 z-40 w-[300px] select-none">
+    <div
+      className={`fixed bottom-0 z-40 select-none ${
+        forceMobile ? 'right-2 w-[235px]' : 'right-2 sm:right-4 w-[250px] sm:w-[300px]'
+      }`}
+    >
       {/* Collapsed / Header Bar */}
       <div
         className={`border border-b-0 rounded-t-[8px] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] ${

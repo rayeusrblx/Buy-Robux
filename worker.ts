@@ -436,7 +436,7 @@ export default {
     // Check API routes FIRST before serving static assets / index.html
     if (url.pathname === '/api/site-status' && request.method === 'GET') {
       const state = await loadWorkerSiteState(env);
-      const persistent = Boolean(env.SITE_STATUS_KV || getEdgeCache());
+      const persistent = Boolean(env.SITE_STATUS_KV);
       return jsonResponse(
         {
           fakeDeleted: state.fakeDeleted,
@@ -522,7 +522,7 @@ export default {
           fakeDeleted: nextState.fakeDeleted,
           updatedAt: nextState.updatedAt,
           authConfigured: true,
-          persistent: Boolean(env.SITE_STATUS_KV || getEdgeCache()),
+          persistent: Boolean(env.SITE_STATUS_KV),
         },
         200
       );
@@ -546,7 +546,7 @@ export default {
           fakeDeleted: false,
           updatedAt: nextState.updatedAt,
           authConfigured: Boolean((env.KEY_ADMIN_PASSCODE ?? '').trim() || nextState.adminPasscodeHash),
-          persistent: Boolean(env.SITE_STATUS_KV || getEdgeCache()),
+          persistent: Boolean(env.SITE_STATUS_KV),
         },
         200
       );

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Gift, Info, ShoppingCart, Star } from 'lucide-react';
 import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
-import { GiftButtonColor } from '../data/themes';
+import { FeaturedBundleId, GiftButtonColor } from '../data/themes';
 
 export interface MarketplaceItem {
   id: string;
@@ -31,6 +31,21 @@ export const KORBLOX_DEATHSPEAKER: MarketplaceItem = {
   created: 'Aug 14, 2018',
   description:
     'His tribe is widely considered the best and strongest of the twelve Korblox tribes. No one dares challenge his authority.',
+  favoritesLabel: '3.4M',
+};
+
+export const HEADLESS_HORSEMAN: MarketplaceItem = {
+  id: 'headless-horseman',
+  name: 'Headless Horseman',
+  creatorName: 'Roblox',
+  creatorVerified: true,
+  price: 31000,
+  imageUrl: '/assets/ui/marketplace/headless-horseman.png',
+  tradable: 'No',
+  type: 'Characters',
+  placement: 'Full Body',
+  created: 'Oct 31, 2013',
+  description: 'No, you must believe me. It was a horseman, a dead one. Headless.',
   favoritesLabel: '3.4M',
 };
 
@@ -139,6 +154,7 @@ interface MarketplaceViewProps {
   robuxBalance: number;
   colorTheme: 'light' | 'dark';
   giftButtonColor?: GiftButtonColor;
+  featuredBundle?: FeaturedBundleId;
   onBuyItem: (item: MarketplaceItem) => boolean;
   onOpenGiftModal: (item: MarketplaceItem) => void;
 }
@@ -147,16 +163,28 @@ export function MarketplaceView({
   robuxBalance,
   colorTheme,
   giftButtonColor = 'green',
+  featuredBundle = 'korblox-deathspeaker',
   onBuyItem,
   onOpenGiftModal,
 }: MarketplaceViewProps) {
-  const [selectedItem, setSelectedItem] = useState<MarketplaceItem>(KORBLOX_DEATHSPEAKER);
+  const featuredItem =
+    featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER;
+
+  const [selectedItem, setSelectedItem] = useState<MarketplaceItem>(featuredItem);
   const [cartIds, setCartIds] = useState<string[]>([]);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [favorited, setFavorited] = useState(false);
   const [tryOnActive, setTryOnActive] = useState(false);
   const [is3D, setIs3D] = useState(false);
   const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedItem(
+      featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER
+    );
+    setBuyFeedback(null);
+    setTryOnActive(false);
+  }, [featuredBundle]);
 
   const isDark = colorTheme === 'dark';
   const isOwned = ownedIds.includes(selectedItem.id);
@@ -196,15 +224,19 @@ export function MarketplaceView({
         {/* Left: Item Square Preview + Favorite Star */}
         <div>
           <div
-            className={`relative aspect-square w-full rounded-[6px] overflow-hidden flex items-center justify-center p-6 transition-colors ${
-              isDark ? 'bg-[#191E2A]' : 'bg-[#EDEEF1]'
-            }`}
+            className={`relative aspect-square w-full rounded-[6px] overflow-hidden flex items-center justify-center transition-colors ${
+              selectedItem.id === HEADLESS_HORSEMAN.id ? 'px-6 pt-5 pb-16' : 'p-6'
+            } ${isDark ? 'bg-[#191E2A]' : 'bg-[#EDEEF1]'}`}
           >
             <img
               src={selectedItem.imageUrl}
               alt={selectedItem.name}
               draggable={false}
-              className={`max-h-[88%] max-w-[88%] object-contain select-none transition-transform duration-500 ${
+              className={`${
+                selectedItem.id === HEADLESS_HORSEMAN.id
+                  ? 'max-h-[78%] max-w-[84%]'
+                  : 'max-h-[88%] max-w-[88%]'
+              } object-contain select-none transition-transform duration-500 ${
                 is3D ? 'scale-105 rotate-3' : ''
               } ${tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''}`}
             />
@@ -422,13 +454,13 @@ export function MarketplaceView({
           <h2 id="recommendations-heading" className="text-[17px] font-bold">
             Recommendations
           </h2>
-          {selectedItem.id !== KORBLOX_DEATHSPEAKER.id && (
+          {selectedItem.id !== featuredItem.id && (
             <button
               type="button"
-              onClick={() => handleSelectItem(KORBLOX_DEATHSPEAKER)}
+              onClick={() => handleSelectItem(featuredItem)}
               className="text-[12px] font-semibold text-[#335FFF] hover:underline cursor-pointer"
             >
-              Back to Korblox Deathspeaker
+              Back to {featuredItem.name}
             </button>
           )}
         </div>

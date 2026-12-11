@@ -30,14 +30,18 @@ function PackageListBox({
   packages,
   onSelectPackage,
   isDark,
+  attachedTop = false,
 }: {
   packages: RobuxPackage[];
   onSelectPackage: (pkg: RobuxPackage) => void;
   isDark: boolean;
+  attachedTop?: boolean;
 }) {
   return (
     <div
-      className={`border rounded-[12px] px-6 py-[18px] transition-colors ${
+      className={`border px-6 py-[18px] transition-colors ${
+        attachedTop ? 'rounded-b-[12px] rounded-t-none border-t-0' : 'rounded-[12px]'
+      } ${
         isDark
           ? 'bg-[#171B24] border-[#262B38]'
           : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
@@ -120,12 +124,13 @@ export function RobuxPackagesAndFaq({
 
   return (
     <>
-      {/* Large Robux Tiers Card directly under Adopt Me! banner */}
-      <section aria-label="Featured Robux packages" className="mt-7">
+      {/* Large Robux Tiers Card directly touching Adopt Me! banner */}
+      <section aria-label="Featured Robux packages" className="mt-0">
         <PackageListBox
           packages={FEATURED_ROBUX_PACKAGES}
           onSelectPackage={onSelectPackage}
           isDark={isDark}
+          attachedTop
         />
       </section>
 
@@ -147,7 +152,7 @@ export function RobuxPackagesAndFaq({
       </section>
 
       {/* FAQ section */}
-      <section aria-labelledby="faq-heading" className="mt-8 pb-16">
+      <section aria-labelledby="faq-heading" className="mt-8 pb-8">
         <h2
           id="faq-heading"
           className={`text-[23px] font-bold tracking-[-0.02em] leading-tight mb-3.5 ${
@@ -208,5 +213,143 @@ export function RobuxPackagesAndFaq({
         </div>
       </section>
     </>
+  );
+}
+
+const FOOTER_LINKS = [
+  'About Us',
+  'Jobs',
+  'Newsroom',
+  'Parents',
+  'Buy Gift Cards',
+  'Help',
+  'Terms',
+  'Accessibility',
+  'Privacy',
+  'Your Privacy Choices',
+  'Sitemap',
+  'Cookie Options',
+] as const;
+
+const FOOTER_LANGUAGES = [
+  'English (United States)',
+  'English (United Kingdom)',
+  'Español',
+  'Français',
+  'Deutsch',
+  'Português (Brasil)',
+] as const;
+
+export function RobloxFooter({
+  colorTheme = 'light',
+  onFooterLinkClick,
+}: {
+  colorTheme?: 'light' | 'dark';
+  onFooterLinkClick?: (label: string) => void;
+}) {
+  const isDark = colorTheme === 'dark';
+  const [selectedLang, setSelectedLang] = useState<string>('English (United States)');
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+
+  return (
+    <footer className="max-w-[940px] mx-auto px-4 sm:px-6 pt-4 pb-16">
+      <nav
+        aria-label="Footer links"
+        className="flex flex-wrap items-center gap-x-[26px] gap-y-2.5 text-[14.5px] font-medium"
+      >
+        {FOOTER_LINKS.map((label) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onFooterLinkClick?.(label)}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+              isDark
+                ? 'text-[#D1D5DB] hover:text-white'
+                : 'text-[#393B3D] hover:text-[#111213]'
+            }`}
+          >
+            <span>{label}</span>
+            {label === 'Your Privacy Choices' && (
+              <svg
+                width="26"
+                height="13"
+                viewBox="0 0 30 14"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <rect x="0.5" y="0.5" width="29" height="13" rx="6.5" fill="#FFFFFF" stroke="#0066FF" />
+                <path d="M16 0.5H23C26.5899 0.5 29.5 3.41015 29.5 7C29.5 10.5899 26.5899 13.5 23 13.5H13.2L16 0.5Z" fill="#0066FF" />
+                <path d="M5.4 7.2L7.7 9.5L12.1 4.6" stroke="#0066FF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M19.5 4.6L23.9 9.4M23.9 4.6L19.5 9.4" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      <div
+        className={`mt-6 pt-6 border-t flex flex-col sm:flex-row sm:items-center gap-4 ${
+          isDark ? 'border-[#262B38]' : 'border-[#d4d7dd]'
+        }`}
+      >
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setLangMenuOpen((v) => !v)}
+            className={`min-w-[216px] h-[42px] px-4 rounded-[8px] border flex items-center justify-between gap-4 text-[14px] font-medium transition-colors cursor-pointer ${
+              isDark
+                ? 'bg-[#171B24] border-[#323A4D] text-[#E5E7EB] hover:bg-[#1E2432]'
+                : 'bg-[var(--rblx-card-bg)] border-[#b9bec7] text-[#393B3D] hover:bg-[var(--rblx-hover-bg)]'
+            }`}
+          >
+            <span>{selectedLang}</span>
+            <ChevronDown className="w-4 h-4 shrink-0 opacity-80" strokeWidth={1.9} />
+          </button>
+
+          {langMenuOpen && (
+            <div
+              className={`absolute left-0 bottom-[calc(100%+6px)] w-full rounded-[8px] border shadow-lg py-1 z-30 ${
+                isDark
+                  ? 'bg-[#171B24] border-[#323A4D] text-[#E5E7EB]'
+                  : 'bg-white border-[#d4d7dd] text-[#232527]'
+              }`}
+            >
+              {FOOTER_LANGUAGES.map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => {
+                    setSelectedLang(lang);
+                    setLangMenuOpen(false);
+                  }}
+                  className={`w-full px-3.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+                    lang === selectedLang
+                      ? isDark
+                        ? 'bg-[#222836] font-semibold text-white'
+                        : 'bg-[#f2f4f5] font-semibold text-[#111213]'
+                      : isDark
+                        ? 'hover:bg-[#1E2432]'
+                        : 'hover:bg-[#f6f7f8]'
+                  }`}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <p
+          className={`text-[11px] leading-[1.45] ${
+            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+          }`}
+        >
+          ©2026 Roblox Corporation. Roblox, the Roblox logo and Powering Imagination are among our
+          registered and unregistered trademarks in the U.S. and other countries.
+        </p>
+      </div>
+    </footer>
   );
 }

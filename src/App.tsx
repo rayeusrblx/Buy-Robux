@@ -21,15 +21,18 @@ import {
   ConfirmationStyle,
   formatRobuxDisplay,
 } from './components/AdminPanelModal';
-import { RobuxPackagesAndFaq } from './components/RobuxPackagesAndFaq';
+import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAndFaq';
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
 import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchView';
+import { TransactionsView } from './components/TransactionsView';
 import {
+  BuyRobuxUiStyle,
   ConfirmationTickColor,
+  FeaturedBundleId,
   GiftButtonColor,
   PageBgTheme,
   SidebarProfileStyle,
@@ -124,6 +127,7 @@ export default function App() {
   const [giftButtonColor, setGiftButtonColor] = useState<GiftButtonColor>('green');
   const [compactBalance, setCompactBalance] = useState<boolean>(false);
   const [adminFriends, setAdminFriends] = useState<AdminFriend[]>(INITIAL_ADMIN_FRIENDS);
+  const [pendingFriendRequests, setPendingFriendRequests] = useState<AdminFriend[]>([]);
 
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>(INITIAL_FRIEND_REQUESTS);
   const [chatThreads, setChatThreads] = useState<ChatThread[]>(INITIAL_CHAT_THREADS);
@@ -141,7 +145,12 @@ export default function App() {
   const [tutorialNotification, setTutorialNotification] = useState<boolean>(false);
   const [confirmationStyle, setConfirmationStyle] = useState<ConfirmationStyle>('modal');
   const [adminPanelMode, setAdminPanelMode] = useState<AdminPanelMode>('normal');
+  const [buyRobuxUiStyle, setBuyRobuxUiStyle] = useState<BuyRobuxUiStyle>('classic');
   const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
+  const [transactionsViewOpen, setTransactionsViewOpen] = useState<boolean>(false);
+  const [incomingRobux, setIncomingRobux] = useState<number>(0);
+  const [outgoingRobux, setOutgoingRobux] = useState<number>(0);
+  const [featuredBundle, setFeaturedBundle] = useState<FeaturedBundleId>('korblox-deathspeaker');
   const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
 
   // Website Access Key Gate state (locked on open until a valid key is confirmed)
@@ -310,6 +319,7 @@ export default function App() {
   const handleSendRobux = (_recipient: string, amount: number) => {
     if (amount > robuxBalance || amount <= 0) return;
     setRobuxBalance((prev) => prev - amount);
+    setOutgoingRobux((prev) => prev + amount);
     if (confirmationStyle === 'banner') {
       triggerSentBanner(amount);
     }
@@ -360,6 +370,7 @@ export default function App() {
   const handleSelectSidebarNav = (id: SidebarNavId) => {
     setActiveSidebarNav(id);
     setPeopleSearchQuery(null);
+    setTransactionsViewOpen(false);
     if (id === 'friends') {
       setFriendsModalOpen(true);
     } else if (id === 'roblox-plus') {
@@ -535,6 +546,7 @@ export default function App() {
         activeTopTab={activeTopTab}
         onSelectTopTab={(tab) => {
           setPeopleSearchQuery(null);
+          setTransactionsViewOpen(false);
           setActiveTopTab(tab);
           if (tab !== 'Robux') {
             showToast(`Viewing ${tab}`);
@@ -555,10 +567,12 @@ export default function App() {
         onRobuxMenuAction={(action: RobuxMenuAction) => {
           if (action === 'buy-robux') {
             setPeopleSearchQuery(null);
+            setTransactionsViewOpen(false);
             setActiveTopTab('Robux');
             setActiveSidebarNav('roblox-plus');
           } else if (action === 'transactions') {
-            setInfoModalMode('transactions');
+            setPeopleSearchQuery(null);
+            setTransactionsViewOpen(true);
           } else if (action === 'redeem-codes') {
             setInfoModalMode('redeem-codes');
           }
@@ -577,6 +591,7 @@ export default function App() {
         onSearchAction={handleSearchAction}
         searchQueryValue={peopleSearchQuery}
         onSearchCategory={(category: SearchCategory, q: string) => {
+          setTransactionsViewOpen(false);
           if (category === 'people' || category === 'communities') {
             setPeopleSearchQuery(q);
           } else if (category === 'marketplace') {
@@ -614,7 +629,7 @@ export default function App() {
           }`}
         >
           {/* Floating Top-Right Robux Balance & Send Pill (Robux/Plus page only) */}
-          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && (
+          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && (
             <div
               className={`absolute top-4 right-3 hidden sm:flex items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
                 isDark
@@ -743,9 +758,14 @@ export default function App() {
               searchQuery={peopleSearchQuery}
               onChangeSearchQuery={(q) => setPeopleSearchQuery(q)}
               friends={adminFriends}
+              pendingFriends={pendingFriendRequests}
               colorTheme={colorTheme}
               onAddFriendPerson={(person: RealRobloxPerson) => {
-                setAdminFriends((prev) => {
+                const alreadyFriend = adminFriends.some(
+                  (f) => f.username.toLowerCase() === person.username.toLowerCase()
+                );
+                if (alreadyFriend) return;
+                setPendingFriendRequests((prev) => {
                   if (prev.some((f) => f.username.toLowerCase() === person.username.toLowerCase())) {
                     return prev;
                   }
@@ -755,7 +775,8 @@ export default function App() {
                       id: `f-${person.id}`,
                       displayName: person.displayName,
                       username: person.username,
-                      avatarColor: AVATAR_COLORS[prev.length % AVATAR_COLORS.length],
+                      avatarColor:
+                        AVATAR_COLORS[(adminFriends.length + prev.length) % AVATAR_COLORS.length],
                       avatarUrl: person.avatarUrl ?? undefined,
                     },
                   ];
@@ -777,12 +798,35 @@ export default function App() {
               robuxBalance={robuxBalance}
               colorTheme={colorTheme}
               giftButtonColor={giftButtonColor}
+              featuredBundle={featuredBundle}
               onBuyItem={(item) => {
                 if (robuxBalance < item.price) return false;
                 setRobuxBalance((prev) => prev - item.price);
+                setOutgoingRobux((prev) => prev + item.price);
                 return true;
               }}
               onOpenGiftModal={(item) => setGiftItemTarget(item)}
+            />
+          ) : transactionsViewOpen ? (
+            <TransactionsView
+              displayName={displayName}
+              verifiedBadge={verifiedBadge}
+              robuxBalance={robuxBalance}
+              incomingRobux={incomingRobux}
+              outgoingRobux={outgoingRobux}
+              colorTheme={colorTheme}
+              onBuyRobuxClick={() => {
+                setTransactionsViewOpen(false);
+                setActiveTopTab('Robux');
+                setActiveSidebarNav('roblox-plus');
+              }}
+              onFooterLinkClick={(label) => {
+                if (label === 'Buy Gift Cards') {
+                  setInfoModalMode('redeem-codes');
+                } else if (label === 'Help') {
+                  setInfoModalMode('help-safety');
+                }
+              }}
             />
           ) : (
             <>
@@ -858,6 +902,7 @@ export default function App() {
                           key={plan.id}
                           plan={plan}
                           isActive={activePlanId === plan.id}
+                          hasAnyActivePlan={activePlanId !== null}
                           colorTheme={colorTheme}
                           onSelect={(p) => setCheckoutPlan(p)}
                         />
@@ -892,11 +937,13 @@ export default function App() {
                     type="button"
                     onClick={() => setInfoModalMode('adopt-me')}
                     aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
-                    className="relative rounded-[10px] overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff]"
+                    className={`relative rounded-t-[12px] rounded-b-none border border-b-0 overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff] ${
+                      isDark ? 'border-[#262B38]' : 'border-[var(--rblx-card-border)]'
+                    }`}
                   >
                     <img
-                      src="/assets/ui/adopt-me-banner.png"
-                      alt="[🍪] Adopt Me! +1 Pet Pen Slot"
+                      src="/assets/aistudio/Screenshot_2026-12-11_161732_06029ab5.png"
+                      alt="[DAY 11 🎁] Adopt Me! +1 Pet Pen Slot"
                       className="w-full h-auto block select-none transition-transform duration-200 group-hover:scale-[1.005]"
                       draggable={false}
                     />
@@ -909,6 +956,17 @@ export default function App() {
                   onSelectPackage={(pkg) => setSelectedPackage(pkg)}
                 />
               </div>
+
+              <RobloxFooter
+                colorTheme={colorTheme}
+                onFooterLinkClick={(label) => {
+                  if (label === 'Buy Gift Cards') {
+                    setInfoModalMode('redeem-codes');
+                  } else if (label === 'Help') {
+                    setInfoModalMode('help-safety');
+                  }
+                }}
+              />
             </>
           )}
         </main>
@@ -935,9 +993,11 @@ export default function App() {
       <BuyRobuxPackageModal
         pkg={selectedPackage}
         colorTheme={colorTheme}
+        uiStyle={buyRobuxUiStyle}
         onClose={() => setSelectedPackage(null)}
         onConfirm={(pkg) => {
           setRobuxBalance((prev) => prev + pkg.amount);
+          setIncomingRobux((prev) => prev + pkg.amount);
           setSelectedPackage(null);
           showToast(`Added ${pkg.amount.toLocaleString()} Robux to your balance!`);
         }}
@@ -970,6 +1030,7 @@ export default function App() {
         onSendGift={(item) => {
           if (robuxBalance < item.price) return;
           setRobuxBalance((prev) => prev - item.price);
+          setOutgoingRobux((prev) => prev + item.price);
         }}
       />
 
@@ -1006,6 +1067,23 @@ export default function App() {
         robuxBalance={robuxBalance}
         activePlanId={activePlanId}
         friends={adminFriends}
+        pendingFriends={pendingFriendRequests}
+        onAcceptPendingFriend={(pending) => {
+          setPendingFriendRequests((prev) =>
+            prev.filter(
+              (item) =>
+                item.id !== pending.id &&
+                item.username.toLowerCase() !== pending.username.toLowerCase()
+            )
+          );
+          setAdminFriends((prev) => {
+            if (prev.some((f) => f.username.toLowerCase() === pending.username.toLowerCase())) {
+              return prev;
+            }
+            return [...prev, pending];
+          });
+          showToast(`Added ${pending.displayName} (@${pending.username}) to friends.`);
+        }}
         onSaveAccount={(payload) => {
           setDisplayName(payload.displayName);
           setUsername(payload.username);
@@ -1073,11 +1151,25 @@ export default function App() {
         onChangeGiftButtonColor={(color) => setGiftButtonColor(color)}
         adminPanelMode={adminPanelMode}
         onChangeAdminPanelMode={(mode) => setAdminPanelMode(mode)}
+        buyRobuxUiStyle={buyRobuxUiStyle}
+        onChangeBuyRobuxUiStyle={(style) => setBuyRobuxUiStyle(style)}
+        incomingRobux={incomingRobux}
+        outgoingRobux={outgoingRobux}
+        onChangeIncomingRobux={(val) => setIncomingRobux(val)}
+        onChangeOutgoingRobux={(val) => setOutgoingRobux(val)}
+        onOpenTransactionsPage={() => {
+          setPeopleSearchQuery(null);
+          setTransactionsViewOpen(true);
+        }}
+        featuredBundle={featuredBundle}
+        onChangeFeaturedBundle={(bundle) => setFeaturedBundle(bundle)}
+        onOpenMarketplacePage={() => {
+          setPeopleSearchQuery(null);
+          setTransactionsViewOpen(false);
+          setActiveTopTab('Marketplace');
+        }}
         accessKeys={accessKeys}
         activeAccessKey={activeAccessKey}
-        onCreateKey={handleCreateKey}
-        onDeleteKey={handleDeleteKey}
-        onExtendActiveKey={handleExtendActiveKey}
         onLockWebsite={() => {
           setAdminPanelOpen(false);
           setActiveKeyId(null);

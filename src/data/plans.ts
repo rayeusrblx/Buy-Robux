@@ -150,7 +150,7 @@ export const SEARCH_DIRECTORY = [
   { id: 's1', title: 'Roblox Plus', category: 'Membership', action: 'plus' as const },
   { id: 's2', title: 'Plus 500 (+500 Robux)', category: 'Membership', action: 'plus-500' as const },
   { id: 's3', title: 'Plus 1000 (+1,000 Robux)', category: 'Membership', action: 'plus-1000' as const },
-  { id: 's4', title: '[🍪] Adopt Me! — +1 Pet Pen Slot', category: 'Bonus Item', action: 'adopt-me' as const },
+  { id: 's4', title: '[DAY 11 🎁] Adopt Me! — +1 Pet Pen Slot', category: 'Bonus Item', action: 'adopt-me' as const },
   { id: 's5', title: 'Send Robux to Friends', category: 'Feature', action: 'send-robux' as const },
 ];
 
@@ -194,5 +194,17 @@ export const ROBUX_FAQS: FaqItem[] = [
     question: 'Where are my Robux?',
     answer:
       'Purchased Robux are added directly to your account balance right after checkout and appear in the top navigation bar and Robux pill.',
+  },
+  {
+    id: 'faq-do-robux-expire',
+    question: 'Do Robux expire?',
+    answer:
+      'No, Robux added to your account do not expire. Your remaining balance stays in your account until you decide to spend it on items, passes, or experiences.',
+  },
+  {
+    id: 'faq-redeem-gift-card',
+    question: 'How to redeem your gift card?',
+    answer:
+      'Open Redeem Roblox Codes from the balance menu or go to the Redeem page, enter the PIN code from the back of your gift card, and click Redeem to add credit or Robux.',
   },
 ];

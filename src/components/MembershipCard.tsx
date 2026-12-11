@@ -13,6 +13,7 @@ const FEATURE_ICON_MAP: Record<PlanFeature['icon'], string> = {
 interface MembershipCardProps {
   plan: MembershipPlan;
   isActive: boolean;
+  hasAnyActivePlan?: boolean;
   onSelect: (plan: MembershipPlan) => void;
   colorTheme?: 'light' | 'dark';
 }
@@ -20,6 +21,7 @@ interface MembershipCardProps {
 export function MembershipCard({
   plan,
   isActive,
+  hasAnyActivePlan = false,
   onSelect,
   colorTheme = 'light',
 }: MembershipCardProps) {
@@ -90,13 +92,11 @@ export function MembershipCard({
         type="button"
         onClick={() => onSelect(plan)}
         className={`w-full h-[38px] rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-          isActive
-            ? 'bg-[#16A34A] hover:bg-[#15803D] text-white'
-            : plan.buttonVariant === 'primary'
-              ? 'bg-[#3a65ff] hover:bg-[#2c54e6] text-white'
-              : isDark
-                ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
-                : 'bg-[#dcdde3] hover:bg-[#cfd1d9] text-[#202225]'
+          isActive || (!hasAnyActivePlan && plan.buttonVariant === 'primary')
+            ? 'bg-[#3a65ff] hover:bg-[#2c54e6] text-white'
+            : isDark
+              ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
+              : 'bg-[#dcdde3] hover:bg-[#cfd1d9] text-[#202225]'
         }`}
       >
         {isActive ? 'Subscribed' : plan.buttonLabel}

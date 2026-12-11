@@ -15,6 +15,7 @@ interface PeopleSearchViewProps {
   searchQuery: string;
   onChangeSearchQuery: (nextQuery: string) => void;
   friends: AdminFriend[];
+  pendingFriends: AdminFriend[];
   onAddFriendPerson: (person: RealRobloxPerson) => void;
   onSelectPersonToSendRobux?: (person: RealRobloxPerson) => void;
   colorTheme: 'light' | 'dark';
@@ -24,6 +25,7 @@ export function PeopleSearchView({
   searchQuery,
   onChangeSearchQuery,
   friends,
+  pendingFriends,
   onAddFriendPerson,
   onSelectPersonToSendRobux,
   colorTheme,
@@ -249,6 +251,11 @@ export function PeopleSearchView({
             const isFriend = friends.some(
               (f) => f.username.toLowerCase() === person.username.toLowerCase()
             );
+            const isPending =
+              !isFriend &&
+              pendingFriends.some(
+                (p) => p.username.toLowerCase() === person.username.toLowerCase()
+              );
 
             return (
               <div
@@ -313,12 +320,12 @@ export function PeopleSearchView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isFriend) {
+                    if (!isFriend && !isPending) {
                       onAddFriendPerson(person);
                     }
                   }}
                   className={`mt-3.5 w-full h-[32px] rounded-[8px] text-[13.5px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-                    isFriend
+                    isFriend || isPending
                       ? isDark
                         ? 'bg-[#1F2937] text-[#9CA3AF] cursor-default'
                         : 'bg-[#e9ebee] text-[#606266] cursor-default'
@@ -332,6 +339,8 @@ export function PeopleSearchView({
                       <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
                       <span>Friends</span>
                     </>
+                  ) : isPending ? (
+                    <span>Pending Request</span>
                   ) : (
                     <span>Add friend</span>
                   )}

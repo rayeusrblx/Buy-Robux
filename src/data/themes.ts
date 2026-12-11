@@ -15,6 +15,10 @@ export type ConfirmationTickColor = 'black' | 'green';
 
 export type GiftButtonColor = 'green' | 'white';
 
+export type BuyRobuxUiStyle = 'classic' | 'glass';
+
+export type FeaturedBundleId = 'korblox-deathspeaker' | 'headless-horseman';
+
 export interface PageBgPreset {
   id: PageBgTheme;
   label: string;

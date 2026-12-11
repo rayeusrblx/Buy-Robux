@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Send as SendPlaneIcon, ChevronDown, Monitor, Smartphone, Info } from 'lucide-react';
 import { ChatThread, FriendRequest, MembershipPlan, RobuxPackage } from '../data/plans';
+import { BuyRobuxUiStyle } from '../data/themes';
 import { AdoptMeIconTile, RobloxPlusHexIcon, RobuxCoinIcon } from './RobloxIcons';
 
 interface ModalBackdropProps {
@@ -351,7 +352,7 @@ export function InfoModal({
             <AdoptMeIconTile />
             <div>
               <div className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#202225]'}`}>
-                [🍪] Adopt Me!
+                [DAY 11 🎁] Adopt Me!
               </div>
               <div className="text-[12.5px] font-semibold text-[#335FFF]">+1 Pet Pen Slot</div>
               <div className={`text-[11.5px] mt-0.5 ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
@@ -701,11 +702,13 @@ const SAVED_PAYMENT_METHODS = [
 export function BuyRobuxPackageModal({
   pkg,
   colorTheme = 'light',
+  uiStyle = 'classic',
   onClose,
   onConfirm,
 }: {
   pkg: RobuxPackage | null;
   colorTheme?: 'light' | 'dark';
+  uiStyle?: BuyRobuxUiStyle;
   onClose: () => void;
   onConfirm: (pkg: RobuxPackage) => void;
 }) {
@@ -813,7 +816,11 @@ export function BuyRobuxPackageModal({
                 ? 'Processing payment'
                 : 'Purchase successful'
           }
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+            uiStyle === 'glass' && step !== 'quick-pay'
+              ? 'bg-black/35 backdrop-blur-[2px]'
+              : 'bg-black/45'
+          }`}
         >
           <AnimatePresence mode="wait">
             {step === 'quick-pay' && (
@@ -1016,157 +1023,216 @@ export function BuyRobuxPackageModal({
               </motion.div>
             )}
 
-            {/* STEP 2: Cool See-Through Frosted Glass Working... Modal with Black Spinning Circle */}
-            {step === 'working' && (
-              <motion.div
-                key="quick-pay-working"
-                initial={{ opacity: 0, scale: 0.92, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                onClick={(e) => e.stopPropagation()}
-                className={`relative w-full max-w-[360px] rounded-[16px] border px-7 py-6 overflow-hidden backdrop-blur-2xl ${
-                  isDark
-                    ? 'bg-[#111520]/55 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                    : 'bg-white/55 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                }`}
-              >
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
-                />
-
-                <div className="flex items-center gap-5">
-                  {/* Multi-layered actually-spinning black orb ring */}
-                  <div className="relative w-[48px] h-[48px] shrink-0 flex items-center justify-center">
-                    <div
-                      aria-hidden="true"
-                      className={`absolute inset-0 rounded-full blur-[6px] ${
-                        isDark ? 'bg-white/15' : 'bg-black/10'
-                      }`}
-                    />
-                    <motion.svg
-                      viewBox="0 0 48 48"
-                      className="w-[46px] h-[46px]"
-                      animate={{ rotate: 360 }}
-                      transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
-                    >
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="19"
-                        fill="none"
-                        stroke={isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,18,20,0.12)'}
-                        strokeWidth="4.2"
-                      />
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="19"
-                        fill="none"
-                        stroke={isDark ? '#0B0C0E' : '#111214'}
-                        strokeWidth="4.4"
-                        strokeLinecap="round"
-                        strokeDasharray="82 40"
-                      />
-                    </motion.svg>
-                    <motion.svg
-                      viewBox="0 0 48 48"
-                      className="absolute inset-0 w-[46px] h-[46px]"
-                      animate={{ rotate: -360 }}
-                      transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
-                    >
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="12"
-                        fill="none"
-                        stroke={isDark ? 'rgba(255,255,255,0.35)' : 'rgba(17,18,20,0.45)'}
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeDasharray="24 52"
-                      />
-                    </motion.svg>
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="text-[17px] font-bold tracking-[-0.015em]">Working...</div>
-                    <div
-                      className={`text-[12.5px] mt-0.5 ${
-                        isDark ? 'text-white/70' : 'text-[#202225]/70'
-                      }`}
-                    >
-                      Confirming {pkg.amount.toLocaleString()} Robux
-                    </div>
-                  </div>
-                </div>
-
-                {/* Smooth 3-second glass bottom progress accent */}
+            {/* STEP 2: Working... Modal */}
+            {step === 'working' &&
+              (uiStyle === 'glass' ? (
                 <motion.div
-                  aria-hidden="true"
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ duration: 3, ease: 'linear' }}
-                  style={{ transformOrigin: 'left' }}
-                  className={`absolute bottom-0 left-0 right-0 h-[3px] ${
-                    isDark ? 'bg-black/75' : 'bg-[#111214]/80'
+                  key="quick-pay-working-glass"
+                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`relative w-full max-w-[360px] rounded-[16px] border px-7 py-6 overflow-hidden backdrop-blur-2xl ${
+                    isDark
+                      ? 'bg-[#111520]/55 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      : 'bg-white/55 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
                   }`}
-                />
-              </motion.div>
-            )}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
+                  />
 
-            {/* STEP 3: Cool Transparent Frosted Glass Success Modal with Blue "Okay" Button */}
-            {step === 'success' && (
-              <motion.div
-                key="quick-pay-success"
-                initial={{ opacity: 0, scale: 0.92, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: 8 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                onClick={(e) => e.stopPropagation()}
-                className={`relative w-full max-w-[390px] rounded-[16px] border px-6 py-5 overflow-hidden backdrop-blur-2xl ${
-                  isDark
-                    ? 'bg-[#111520]/58 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                    : 'bg-white/58 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                }`}
-              >
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
-                />
-
-                <div className="flex items-start gap-3.5">
-                  <div className="w-[38px] h-[38px] rounded-full bg-[#2558FF]/15 border border-[#2558FF]/35 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check className="w-[19px] h-[19px] text-[#2558FF]" strokeWidth={2.6} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[15.5px] font-semibold leading-snug">
-                      Purchase successful, your product will be delivered shortly.
-                    </p>
-                    <div
-                      className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
-                        isDark ? 'bg-white/10 text-white' : 'bg-black/6 text-[#111214]'
-                      }`}
-                    >
-                      <RobuxCoinIcon
-                        className={`w-[14px] h-[14px] ${isDark ? 'invert brightness-200' : ''}`}
+                  <div className="flex items-center gap-5">
+                    <div className="relative w-[48px] h-[48px] shrink-0 flex items-center justify-center">
+                      <div
+                        aria-hidden="true"
+                        className={`absolute inset-0 rounded-full blur-[6px] ${
+                          isDark ? 'bg-white/15' : 'bg-black/10'
+                        }`}
                       />
-                      <span>+{pkg.amount.toLocaleString()} Robux</span>
+                      <motion.svg
+                        viewBox="0 0 48 48"
+                        className="w-[46px] h-[46px]"
+                        animate={{ rotate: 360 }}
+                        transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
+                      >
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="19"
+                          fill="none"
+                          stroke={isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,18,20,0.12)'}
+                          strokeWidth="4.2"
+                        />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="19"
+                          fill="none"
+                          stroke={isDark ? '#0B0C0E' : '#111214'}
+                          strokeWidth="4.4"
+                          strokeLinecap="round"
+                          strokeDasharray="82 40"
+                        />
+                      </motion.svg>
+                      <motion.svg
+                        viewBox="0 0 48 48"
+                        className="absolute inset-0 w-[46px] h-[46px]"
+                        animate={{ rotate: -360 }}
+                        transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
+                      >
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="12"
+                          fill="none"
+                          stroke={isDark ? 'rgba(255,255,255,0.35)' : 'rgba(17,18,20,0.45)'}
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeDasharray="24 52"
+                        />
+                      </motion.svg>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="text-[17px] font-bold tracking-[-0.015em]">Working...</div>
+                      <div
+                        className={`text-[12.5px] mt-0.5 ${
+                          isDark ? 'text-white/70' : 'text-[#202225]/70'
+                        }`}
+                      >
+                        Confirming {pkg.amount.toLocaleString()} Robux
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="mt-5 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => onConfirm(pkg)}
-                    className="w-full sm:w-auto min-w-[118px] h-[40px] px-7 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_6px_18px_rgba(37,88,255,0.34)] transition-colors cursor-pointer"
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 3, ease: 'linear' }}
+                    style={{ transformOrigin: 'left' }}
+                    className={`absolute bottom-0 left-0 right-0 h-[3px] ${
+                      isDark ? 'bg-black/75' : 'bg-[#111214]/80'
+                    }`}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="quick-pay-working-classic"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-full max-w-[330px] rounded-[4px] px-6 py-5 shadow-[0_8px_28px_rgba(0,0,0,0.26)] flex items-center gap-4 ${
+                    isDark ? 'bg-[#171B24] text-[#D1D5DB]' : 'bg-white text-[#606266]'
+                  }`}
+                >
+                  <motion.svg
+                    viewBox="0 0 40 40"
+                    className="w-[34px] h-[34px] shrink-0"
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }}
                   >
-                    Okay
-                  </button>
-                </div>
-              </motion.div>
-            )}
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="15"
+                      fill="none"
+                      stroke="#1D8576"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                      strokeDasharray="66 32"
+                    />
+                  </motion.svg>
+                  <span className="text-[15.5px] font-normal tracking-[-0.005em]">Working...</span>
+                </motion.div>
+              ))}
+
+            {/* STEP 3: Purchase Successful Modal */}
+            {step === 'success' &&
+              (uiStyle === 'glass' ? (
+                <motion.div
+                  key="quick-pay-success-glass"
+                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`relative w-full max-w-[390px] rounded-[16px] border px-6 py-5 overflow-hidden backdrop-blur-2xl ${
+                    isDark
+                      ? 'bg-[#111520]/58 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      : 'bg-white/58 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                  }`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
+                  />
+
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-[38px] h-[38px] rounded-full bg-[#2558FF]/15 border border-[#2558FF]/35 flex items-center justify-center shrink-0 mt-0.5">
+                      <Check className="w-[19px] h-[19px] text-[#2558FF]" strokeWidth={2.6} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[15.5px] font-semibold leading-snug">
+                        Purchase successful, your product will be delivered shortly.
+                      </p>
+                      <div
+                        className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
+                          isDark ? 'bg-white/10 text-white' : 'bg-black/6 text-[#111214]'
+                        }`}
+                      >
+                        <RobuxCoinIcon
+                          className={`w-[14px] h-[14px] ${isDark ? 'invert brightness-200' : ''}`}
+                        />
+                        <span>+{pkg.amount.toLocaleString()} Robux</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => onConfirm(pkg)}
+                      className="w-full sm:w-auto min-w-[118px] h-[40px] px-7 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_6px_18px_rgba(37,88,255,0.34)] transition-colors cursor-pointer"
+                    >
+                      Okay
+                    </button>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="quick-pay-success-classic"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-full max-w-[320px] rounded-[4px] px-6 pt-5 pb-4 shadow-[0_8px_28px_rgba(0,0,0,0.26)] ${
+                    isDark ? 'bg-[#171B24] text-[#F3F4F6]' : 'bg-white text-[#202225]'
+                  }`}
+                >
+                  <p className="text-[15px] leading-[1.45] font-normal">
+                    Purchase successful, your product will be delivered shortly.
+                  </p>
+
+                  <div className="mt-5 flex justify-start">
+                    <button
+                      type="button"
+                      onClick={() => onConfirm(pkg)}
+                      className={`px-1 py-1 text-[14.5px] font-bold tracking-[0.01em] transition-opacity hover:opacity-75 cursor-pointer ${
+                        isDark ? 'text-white' : 'text-[#202225]'
+                      }`}
+                    >
+                      OK
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
           </AnimatePresence>
         </motion.div>
       )}

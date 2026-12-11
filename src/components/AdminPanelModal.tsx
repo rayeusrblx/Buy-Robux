@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   Check,
-  Clock,
   Copy,
   DollarSign,
   Gift,
@@ -17,12 +17,10 @@ import {
   Maximize2,
   Minimize2,
   Palette,
-  Plus,
-  RefreshCw,
   Send,
+  ShoppingBag,
   Sparkles,
   Terminal,
-  Trash2,
   User,
   Users,
   X,
@@ -30,7 +28,9 @@ import {
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
 import { playTourSound } from './OnboardingTour';
 import {
+  BuyRobuxUiStyle,
   ConfirmationTickColor,
+  FeaturedBundleId,
   GiftButtonColor,
   PAGE_BG_PRESETS,
   PageBgTheme,
@@ -38,11 +38,7 @@ import {
 } from '../data/themes';
 import {
   AccessKeyItem,
-  buildDurationConfig,
-  CustomDurationUnit,
-  DurationPresetId,
   formatRemainingDuration,
-  generateRandomKeyValue,
 } from './KeyAccessGate';
 
 export type AdminTabId =
@@ -53,7 +49,9 @@ export type AdminTabId =
   | 'auto-gifter'
   | 'model-style'
   | 'theme'
-  | 'modes';
+  | 'modes'
+  | 'transactions'
+  | 'marketplace';
 
 export type AdminPanelMode = 'normal' | 'breakup';
 
@@ -88,6 +86,8 @@ export interface AdminPanelModalProps {
   robuxBalance: number;
   activePlanId: string | null;
   friends: AdminFriend[];
+  pendingFriends: AdminFriend[];
+  onAcceptPendingFriend: (friend: AdminFriend) => void;
   onSaveAccount: (payload: {
     displayName: string;
     username: string;
@@ -119,15 +119,18 @@ export interface AdminPanelModalProps {
   onChangeGiftButtonColor: (color: GiftButtonColor) => void;
   adminPanelMode: AdminPanelMode;
   onChangeAdminPanelMode: (mode: AdminPanelMode) => void;
+  buyRobuxUiStyle: BuyRobuxUiStyle;
+  onChangeBuyRobuxUiStyle: (style: BuyRobuxUiStyle) => void;
+  incomingRobux: number;
+  outgoingRobux: number;
+  onChangeIncomingRobux: (amount: number) => void;
+  onChangeOutgoingRobux: (amount: number) => void;
+  onOpenTransactionsPage?: () => void;
+  featuredBundle: FeaturedBundleId;
+  onChangeFeaturedBundle: (bundle: FeaturedBundleId) => void;
+  onOpenMarketplacePage?: () => void;
   accessKeys: AccessKeyItem[];
   activeAccessKey: AccessKeyItem | null;
-  onCreateKey: (
-    keyValue: string,
-    durationMs: number | null,
-    durationLabel: string
-  ) => { ok: boolean; error?: string };
-  onDeleteKey: (id: string) => void;
-  onExtendActiveKey: () => void;
   onLockWebsite: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -146,6 +149,8 @@ const ADMIN_TABS: {
   { id: 'model-style', label: 'Model Style', shortLabel: 'Model Style', icon: LayoutTemplate },
   { id: 'theme', label: 'Theme', shortLabel: 'Theme', icon: Palette },
   { id: 'modes', label: 'Modes', shortLabel: 'Modes', icon: LayoutGrid },
+  { id: 'transactions', label: 'Transactions', shortLabel: 'Transactions', icon: ArrowLeftRight },
+  { id: 'marketplace', label: 'Marketplace', shortLabel: 'Marketplace', icon: ShoppingBag },
 ];
 
 const MINI_WIN_WIDTH = 264;
@@ -185,6 +190,8 @@ function createAllOpenMiniTabs(): Record<AdminTabId, boolean> {
     'model-style': true,
     theme: true,
     modes: true,
+    transactions: true,
+    marketplace: true,
   };
 }
 
@@ -268,6 +275,8 @@ export function AdminPanelModal({
   robuxBalance,
   activePlanId,
   friends,
+  pendingFriends,
+  onAcceptPendingFriend,
   onSaveAccount,
   onToggleVerified,
   onToggleRobloxPlusBadge,
@@ -295,11 +304,18 @@ export function AdminPanelModal({
   onChangeGiftButtonColor,
   adminPanelMode,
   onChangeAdminPanelMode,
+  buyRobuxUiStyle,
+  onChangeBuyRobuxUiStyle,
+  incomingRobux,
+  outgoingRobux,
+  onChangeIncomingRobux,
+  onChangeOutgoingRobux,
+  onOpenTransactionsPage,
+  featuredBundle,
+  onChangeFeaturedBundle,
+  onOpenMarketplacePage,
   accessKeys,
   activeAccessKey,
-  onCreateKey,
-  onDeleteKey,
-  onExtendActiveKey,
   onLockWebsite,
   onShowToast,
 }: AdminPanelModalProps) {
@@ -317,6 +333,8 @@ export function AdminPanelModal({
   const [draftDisplayName, setDraftDisplayName] = useState(displayName);
   const [draftUsername, setDraftUsername] = useState(username);
   const [draftRobux, setDraftRobux] = useState<string>(String(robuxBalance));
+  const [draftIncomingRobux, setDraftIncomingRobux] = useState<string>(String(incomingRobux));
+  const [draftOutgoingRobux, setDraftOutgoingRobux] = useState<string>(String(outgoingRobux));
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
@@ -342,16 +360,6 @@ export function AdminPanelModal({
   ]);
   const [sentCount, setSentCount] = useState<number>(0);
 
-  // Key Access state
-  const [newKeyInput, setNewKeyInput] = useState('');
-  const [keyDurationPreset, setKeyDurationPreset] = useState<DurationPresetId>('24h');
-  const [customDurationAmt, setCustomDurationAmt] = useState('12');
-  const [customDurationUnit, setCustomDurationUnit] = useState<CustomDurationUnit>('hours');
-  const [keyAdminFeedback, setKeyAdminFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
-
   // Admin Panel Interactive Guide Tour (UI, Circles, Arrows)
   const [adminTourStep, setAdminTourStep] = useState<1 | 2 | 3 | null>(null);
   const [hasShownAdminTour, setHasShownAdminTour] = useState<boolean>(false);
@@ -364,6 +372,8 @@ export function AdminPanelModal({
       setDraftDisplayName(displayName);
       setDraftUsername(username);
       setDraftRobux(String(robuxBalance));
+      setDraftIncomingRobux(String(incomingRobux));
+      setDraftOutgoingRobux(String(outgoingRobux));
       setSenderInput(username);
       setVerifiedSender(username);
       setSenderAvatarUrl(avatarUrl);
@@ -375,7 +385,16 @@ export function AdminPanelModal({
     } else {
       setAdminTourStep(null);
     }
-  }, [open, displayName, username, avatarUrl, robuxBalance, hasShownAdminTour]);
+  }, [
+    open,
+    displayName,
+    username,
+    avatarUrl,
+    robuxBalance,
+    incomingRobux,
+    outgoingRobux,
+    hasShownAdminTour,
+  ]);
 
   // Live clock for key expiration countdowns
   useEffect(() => {
@@ -1053,7 +1072,7 @@ export function AdminPanelModal({
                         isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                       }`}
                     >
-                      Create keys, configure how long they last, or delete keys.
+                      View your active license key. Creating, editing, or removing keys can only be done in the Key System Admin Panel.
                     </p>
                   </div>
                   <button
@@ -1070,7 +1089,7 @@ export function AdminPanelModal({
                   </button>
                 </div>
 
-                {/* Active Unlocked Key Card */}
+                {/* Active Unlocked Key Card (Read-Only) */}
                 {activeAccessKey && (
                   <div
                     className={`p-4 rounded-[12px] border space-y-3 ${
@@ -1093,196 +1112,44 @@ export function AdminPanelModal({
                       <code className="text-[15px] font-bold tracking-wider">
                         {activeAccessKey.key}
                       </code>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={onExtendActiveKey}
-                          className="px-3 py-1.5 rounded-[8px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[12px] font-bold cursor-pointer"
-                        >
-                          Extend (+24h)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void navigator.clipboard
-                              ?.writeText(activeAccessKey.key)
-                              .catch(() => {});
-                            onShowToast('License key copied to clipboard.');
-                          }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-semibold cursor-pointer ${
-                            isDark
-                              ? 'bg-[#22293A] text-white'
-                              : 'bg-white border border-[#dcdde3] text-[#202225]'
-                          }`}
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard
+                            ?.writeText(activeAccessKey.key)
+                            .catch(() => {});
+                          onShowToast('License key copied to clipboard.');
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-semibold cursor-pointer ${
+                          isDark
+                            ? 'bg-[#22293A] text-white'
+                            : 'bg-white border border-[#dcdde3] text-[#202225]'
+                        }`}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </button>
                     </div>
                   </div>
                 )}
 
-                {/* Create Key Form */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const clean = newKeyInput.trim();
-                    if (!clean) {
-                      setKeyAdminFeedback({ type: 'err', text: 'Enter a key name first.' });
-                      return;
-                    }
-                    const dur = buildDurationConfig(
-                      keyDurationPreset,
-                      customDurationAmt,
-                      customDurationUnit
-                    );
-                    if (!dur) {
-                      setKeyAdminFeedback({
-                        type: 'err',
-                        text: 'Enter a valid positive duration.',
-                      });
-                      return;
-                    }
-                    const res = onCreateKey(clean, dur.durationMs, dur.durationLabel);
-                    if (!res.ok) {
-                      setKeyAdminFeedback({
-                        type: 'err',
-                        text: res.error || 'Could not create key.',
-                      });
-                      return;
-                    }
-                    setNewKeyInput('');
-                    setKeyAdminFeedback({
-                      type: 'ok',
-                      text: `Created key "${clean}" (${dur.durationLabel}).`,
-                    });
-                  }}
-                  className={`p-4 rounded-[12px] border space-y-3 ${
-                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                {/* Notice that key edits require the Key System Admin Panel */}
+                <div
+                  className={`p-4 rounded-[12px] border flex items-start gap-3 ${
+                    isDark
+                      ? 'bg-[#141821] border-[#242936] text-[#D1D5DB]'
+                      : 'bg-[#f8f9fb] border-[#e6e7ec] text-[#393b3d]'
                   }`}
                 >
-                  <div className="text-[13.5px] font-bold">Create New Key</div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={newKeyInput}
-                      onChange={(e) => {
-                        setNewKeyInput(e.target.value);
-                        if (keyAdminFeedback) setKeyAdminFeedback(null);
-                      }}
-                      placeholder="Key name (e.g. vip-key-1)"
-                      className={`flex-1 h-[38px] px-3 rounded-[9px] border text-[13px] font-semibold focus:outline-none focus:border-[#2558FF] ${
-                        isDark
-                          ? 'bg-[#171B24] border-[#2A3142] text-white'
-                          : 'bg-white border-[#dce0e8] text-[#202225]'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setNewKeyInput(generateRandomKeyValue())}
-                      className={`px-3 h-[38px] rounded-[9px] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                        isDark
-                          ? 'bg-[#222836] hover:bg-[#2C3447] text-white'
-                          : 'bg-[#eceef2] hover:bg-[#e0e2e8] text-[#202225]'
-                      }`}
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Random</span>
-                    </button>
+                  <KeyRound className="w-4 h-4 mt-0.5 shrink-0 text-[#2558FF]" />
+                  <div className="text-[12.5px] leading-relaxed">
+                    You cannot create, edit, or remove keys from here. To manage keys, click{' '}
+                    <span className="font-bold">Lock Website</span> and open the{' '}
+                    <span className="font-bold">Admin Panel</span> on the Key System screen.
                   </div>
+                </div>
 
-                  <div>
-                    <div
-                      className={`text-[12px] font-semibold mb-1.5 flex items-center gap-1.5 ${
-                        isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Duration</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {(
-                        [
-                          { id: '1m', label: '1 Min' },
-                          { id: '1h', label: '1 Hour' },
-                          { id: '24h', label: '24 Hours' },
-                          { id: '7d', label: '7 Days' },
-                          { id: '30d', label: '30 Days' },
-                          { id: 'lifetime', label: 'Lifetime' },
-                          { id: 'custom', label: 'Custom' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setKeyDurationPreset(opt.id)}
-                          className={`px-2.5 py-1 rounded-[8px] border text-[11.5px] font-semibold transition-colors cursor-pointer ${
-                            keyDurationPreset === opt.id
-                              ? 'bg-[#2558FF] border-[#2558FF] text-white'
-                              : isDark
-                                ? 'bg-[#171B24] border-[#2A3142] text-[#D1D5DB]'
-                                : 'bg-white border-[#dce0e8] text-[#202225]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {keyDurationPreset === 'custom' && (
-                      <div className="mt-2 flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={1}
-                          value={customDurationAmt}
-                          onChange={(e) => setCustomDurationAmt(e.target.value)}
-                          className={`w-[88px] h-[36px] px-3 rounded-[8px] border text-[12.5px] font-bold ${
-                            isDark
-                              ? 'bg-[#171B24] border-[#2A3142] text-white'
-                              : 'bg-white border-[#dce0e8] text-[#202225]'
-                          }`}
-                        />
-                        <select
-                          value={customDurationUnit}
-                          onChange={(e) =>
-                            setCustomDurationUnit(e.target.value as CustomDurationUnit)
-                          }
-                          className={`flex-1 h-[36px] px-3 rounded-[8px] border text-[12.5px] font-semibold ${
-                            isDark
-                              ? 'bg-[#171B24] border-[#2A3142] text-white'
-                              : 'bg-white border-[#dce0e8] text-[#202225]'
-                          }`}
-                        >
-                          <option value="seconds">Seconds</option>
-                          <option value="minutes">Minutes</option>
-                          <option value="hours">Hours</option>
-                          <option value="days">Days</option>
-                        </select>
-                      </div>
-                    )}
-                  </div>
-
-                  {keyAdminFeedback && (
-                    <div
-                      className={`text-[12px] font-semibold ${
-                        keyAdminFeedback.type === 'ok' ? 'text-[#059669]' : 'text-[#ef4444]'
-                      }`}
-                    >
-                      {keyAdminFeedback.text}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="px-4 h-[38px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[12.5px] font-bold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Create Key</span>
-                  </button>
-                </form>
-
-                {/* All Keys List */}
+                {/* Read-Only All Keys List */}
                 <div className="space-y-2">
                   <div className="text-[13px] font-bold">All Keys ({accessKeys.length})</div>
                   {accessKeys.map((item) => {
@@ -1324,18 +1191,6 @@ export function AdminPanelModal({
                             Duration: {item.durationLabel}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteKey(item.id)}
-                          aria-label={`Delete ${item.key}`}
-                          className={`p-1.5 rounded-[8px] transition-colors cursor-pointer shrink-0 ${
-                            isDark
-                              ? 'text-[#F87171] hover:bg-[#2E1F25]'
-                              : 'text-[#dc2626] hover:bg-[#fef2f2]'
-                          }`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
                       </div>
                     );
                   })}
@@ -1409,6 +1264,62 @@ export function AdminPanelModal({
                     {addingFriend ? 'Adding...' : 'Add'}
                   </button>
                 </form>
+
+                {/* Pending Requests from People Search */}
+                {pendingFriends.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[13px] font-bold flex items-center gap-2">
+                      <span>Pending Requests ({pendingFriends.length})</span>
+                    </div>
+                    {pendingFriends.map((pending) => (
+                      <div
+                        key={pending.id}
+                        className={`rounded-[12px] border px-4 py-3 flex items-center justify-between gap-3 ${
+                          isDark
+                            ? 'bg-[#141821] border-[#242936]'
+                            : 'bg-white border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {pending.avatarUrl ? (
+                            <img
+                              src={pending.avatarUrl}
+                              alt={pending.displayName}
+                              className="w-[38px] h-[38px] rounded-full object-cover shrink-0 border border-black/10 bg-[#eceef2]"
+                            />
+                          ) : (
+                            <div
+                              style={{ backgroundColor: pending.avatarColor }}
+                              className="w-[38px] h-[38px] rounded-full flex items-center justify-center text-[14px] font-extrabold text-[#202225] shrink-0 border border-black/10"
+                            >
+                              {pending.displayName[0]}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-[13.5px] font-bold truncate">
+                              {pending.displayName}
+                            </div>
+                            <div
+                              className={`text-[12px] truncate ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              @{pending.username}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onAcceptPendingFriend(pending)}
+                          className="px-4 h-[32px] rounded-[8px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[12.5px] font-bold transition-colors cursor-pointer shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Friends List */}
                 <div className="space-y-2.5">
@@ -2654,6 +2565,472 @@ export function AdminPanelModal({
                           <div className="h-[6px] bg-[#2558FF]/80" />
                         </div>
                       ))}
+                    </div>
+                  </button>
+                </div>
+
+                {/* Buy Robux Purchase UI Mode */}
+                <div
+                  className={`pt-4 border-t space-y-3 ${
+                    isDark ? 'border-[#262B38]' : 'border-[#e6e7ec]'
+                  }`}
+                >
+                  <div>
+                    <h4 className="text-[14.5px] font-bold">Buy Robux Checkout UI</h4>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose between the solid classic Roblox popups from your screenshots or the transparent frosted glass style.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Classic Roblox */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeBuyRobuxUiStyle('classic')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        buyRobuxUiStyle === 'classic'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-bold">Classic Roblox</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              buyRobuxUiStyle === 'classic'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {buyRobuxUiStyle === 'classic' ? 'Selected' : 'Default'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Solid white Working... box with teal spinner and classic Purchase successful OK prompt.
+                        </p>
+                      </div>
+
+                      <div className="rounded-[8px] border border-[#e3e5e8] bg-white px-3 py-2.5 flex items-center justify-between gap-3 text-[#202225]">
+                        <div className="flex items-center gap-2 text-[11.5px] text-[#606266]">
+                          <span className="w-4 h-4 rounded-full border-2 border-[#1D8576] border-t-transparent inline-block" />
+                          <span>Working...</span>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#202225]">OK</span>
+                      </div>
+                    </button>
+
+                    {/* Frosted Glass */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeBuyRobuxUiStyle('glass')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        buyRobuxUiStyle === 'glass'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-bold">Transparent Glass</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              buyRobuxUiStyle === 'glass'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {buyRobuxUiStyle === 'glass' ? 'Selected' : 'Glass UI'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          See-through frosted glass Working... black orb spinner and blue Okay confirmation card.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[8px] border px-3 py-2.5 flex items-center justify-between gap-3 backdrop-blur-md ${
+                          isDark
+                            ? 'bg-white/10 border-white/20 text-white'
+                            : 'bg-white/60 border-[#d6dce8] text-[#111214]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 text-[11.5px] font-semibold">
+                          <span className="w-4 h-4 rounded-full border-2 border-[#111214] border-t-transparent inline-block" />
+                          <span>Working...</span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-[5px] bg-[#2558FF] text-white text-[10.5px] font-bold">
+                          Okay
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 9: TRANSACTIONS */}
+            {tabId === 'transactions' && (
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h3 className="text-[17px] font-bold">Transactions</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Customize your Incoming Robux (Currency Purchases) and Outgoing Robux (Purchases) shown on My Transactions.
+                    </p>
+                  </div>
+                  {onOpenTransactionsPage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenTransactionsPage();
+                      }}
+                      className={`px-3.5 h-[34px] rounded-[9px] text-[12px] font-bold transition-colors cursor-pointer shrink-0 ${
+                        isDark
+                          ? 'bg-[#222836] hover:bg-[#2C3447] text-white'
+                          : 'bg-[#eceef2] hover:bg-[#dfe2e8] text-[#202225]'
+                      }`}
+                    >
+                      Open My Transactions
+                    </button>
+                  )}
+                </div>
+
+                {/* Incoming Robux */}
+                <div
+                  className={`rounded-[14px] border p-4 space-y-3 ${
+                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[14px] font-bold">Incoming Robux</div>
+                      <div
+                        className={`text-[11.5px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Shown under Currency Purchases &amp; Incoming Total
+                      </div>
+                    </div>
+                    <span className="text-[13px] font-extrabold text-[#2558FF] tabular-nums">
+                      R$ {incomingRobux.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftIncomingRobux}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDraftIncomingRobux(raw);
+                      const parsed = Math.max(0, Math.floor(Number(raw) || 0));
+                      onChangeIncomingRobux(parsed);
+                    }}
+                    placeholder="0"
+                    className={`w-full h-[40px] px-3.5 rounded-[10px] border text-[14px] font-bold tabular-nums focus:outline-none focus:border-[#2558FF] ${
+                      isDark
+                        ? 'bg-[#171B24] border-[#2A3142] text-white'
+                        : 'bg-white border-[#dce0e8] text-[#202225]'
+                    }`}
+                  />
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[0, 1000, 10000, 24000, 100000].map((preset) => (
+                      <button
+                        key={`in-${preset}`}
+                        type="button"
+                        onClick={() => {
+                          setDraftIncomingRobux(String(preset));
+                          onChangeIncomingRobux(preset);
+                        }}
+                        className={`px-3 py-1 rounded-[8px] border text-[11.5px] font-bold cursor-pointer transition-colors tabular-nums ${
+                          incomingRobux === preset
+                            ? 'bg-[#2558FF] border-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#171B24] border-[#2A3142] text-[#D1D5DB] hover:border-[#3A4358]'
+                              : 'bg-[#f7f7f8] border-[#e2e5ec] text-[#202225] hover:bg-[#eceef2]'
+                        }`}
+                      >
+                        {preset.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Outgoing Robux */}
+                <div
+                  className={`rounded-[14px] border p-4 space-y-3 ${
+                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[14px] font-bold">Outgoing Robux</div>
+                      <div
+                        className={`text-[11.5px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Shown under Purchases &amp; Outgoing Total
+                      </div>
+                    </div>
+                    <span className="text-[13px] font-extrabold text-[#2558FF] tabular-nums">
+                      R$ {outgoingRobux.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftOutgoingRobux}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDraftOutgoingRobux(raw);
+                      const parsed = Math.max(0, Math.floor(Number(raw) || 0));
+                      onChangeOutgoingRobux(parsed);
+                    }}
+                    placeholder="0"
+                    className={`w-full h-[40px] px-3.5 rounded-[10px] border text-[14px] font-bold tabular-nums focus:outline-none focus:border-[#2558FF] ${
+                      isDark
+                        ? 'bg-[#171B24] border-[#2A3142] text-white'
+                        : 'bg-white border-[#dce0e8] text-[#202225]'
+                    }`}
+                  />
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[0, 500, 1700, 17000, 50000].map((preset) => (
+                      <button
+                        key={`out-${preset}`}
+                        type="button"
+                        onClick={() => {
+                          setDraftOutgoingRobux(String(preset));
+                          onChangeOutgoingRobux(preset);
+                        }}
+                        className={`px-3 py-1 rounded-[8px] border text-[11.5px] font-bold cursor-pointer transition-colors tabular-nums ${
+                          outgoingRobux === preset
+                            ? 'bg-[#2558FF] border-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#171B24] border-[#2A3142] text-[#D1D5DB] hover:border-[#3A4358]'
+                              : 'bg-[#f7f7f8] border-[#e2e5ec] text-[#202225] hover:bg-[#eceef2]'
+                        }`}
+                      >
+                        {preset.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Save / Reset Row */}
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIn = Math.max(0, Math.floor(Number(draftIncomingRobux) || 0));
+                      const nextOut = Math.max(0, Math.floor(Number(draftOutgoingRobux) || 0));
+                      onChangeIncomingRobux(nextIn);
+                      onChangeOutgoingRobux(nextOut);
+                      setDraftIncomingRobux(String(nextIn));
+                      setDraftOutgoingRobux(String(nextOut));
+                      onShowToast(
+                        `Saved Transactions (In: ${nextIn.toLocaleString()} R$ · Out: ${nextOut.toLocaleString()} R$).`
+                      );
+                    }}
+                    className="flex-1 h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[13px] font-bold transition-colors cursor-pointer"
+                  >
+                    Save Transactions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftIncomingRobux('0');
+                      setDraftOutgoingRobux('0');
+                      onChangeIncomingRobux(0);
+                      onChangeOutgoingRobux(0);
+                      onShowToast('Reset Incoming & Outgoing Robux to 0.');
+                    }}
+                    className={`px-4 h-[40px] rounded-[10px] text-[12.5px] font-bold transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-[#222836] hover:bg-[#2C3447] text-[#D1D5DB]'
+                        : 'bg-[#f2f3f5] hover:bg-[#e5e7ec] text-[#202225]'
+                    }`}
+                  >
+                    Reset to 0
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 10: MARKETPLACE */}
+            {tabId === 'marketplace' && (
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h3 className="text-[17px] font-bold">Marketplace</h3>
+                    <p
+                      className={`text-[12.5px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose the featured bundle displayed on Marketplace and inside the Gift modal.
+                    </p>
+                  </div>
+                  {onOpenMarketplacePage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenMarketplacePage();
+                      }}
+                      className={`px-3.5 h-[34px] rounded-[9px] text-[12px] font-bold transition-colors cursor-pointer shrink-0 ${
+                        isDark
+                          ? 'bg-[#222836] hover:bg-[#2C3447] text-white'
+                          : 'bg-[#eceef2] hover:bg-[#dfe2e8] text-[#202225]'
+                      }`}
+                    >
+                      Open Marketplace
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Option 1: Korblox Deathspeaker */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeFeaturedBundle('korblox-deathspeaker');
+                      onShowToast('Marketplace bundle switched to Korblox Deathspeaker.');
+                    }}
+                    className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                      featuredBundle === 'korblox-deathspeaker'
+                        ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                        : isDark
+                          ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                          : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-bold">Korblox Deathspeaker</span>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          featuredBundle === 'korblox-deathspeaker'
+                            ? 'bg-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {featuredBundle === 'korblox-deathspeaker' ? 'Selected' : 'Default'}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`rounded-[10px] p-3 flex items-center gap-3 ${
+                        isDark ? 'bg-[#11141B]' : 'bg-[#EDEEF1]'
+                      }`}
+                    >
+                      <img
+                        src="/assets/ui/marketplace/korblox-deathspeaker.png"
+                        alt="Korblox Deathspeaker"
+                        draggable={false}
+                        className="w-[54px] h-[54px] object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold truncate">Korblox Deathspeaker</div>
+                        <div className="mt-1 inline-flex items-center gap-1.5">
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
+                            17,000
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Option 2: Headless Horseman */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeFeaturedBundle('headless-horseman');
+                      onShowToast('Marketplace bundle switched to Headless Horseman.');
+                    }}
+                    className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                      featuredBundle === 'headless-horseman'
+                        ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                        : isDark
+                          ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                          : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-bold">Headless Horseman</span>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          featuredBundle === 'headless-horseman'
+                            ? 'bg-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {featuredBundle === 'headless-horseman' ? 'Selected' : '31,000 R$'}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`rounded-[10px] p-3 flex items-center gap-3 ${
+                        isDark ? 'bg-[#11141B]' : 'bg-[#EDEEF1]'
+                      }`}
+                    >
+                      <img
+                        src="/assets/ui/marketplace/headless-horseman.png"
+                        alt="Headless Horseman"
+                        draggable={false}
+                        className="w-[54px] h-[54px] object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold truncate">Headless Horseman</div>
+                        <div className="mt-1 inline-flex items-center gap-1.5">
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
+                            31,000
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </button>
                 </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { SidebarProfileStyle } from '../data/themes';
-import { RobloxPlusHexIcon, SpaceSidebarPeek, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
+import { RobloxPlusHexIcon, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
 
 export type SidebarNavId =
   | 'home'
@@ -63,11 +63,11 @@ export function LeftSidebar({
   return (
     <aside
       aria-label="Sidebar navigation"
-      className={`w-[244px] lg:w-[274px] shrink-0 h-[calc(100vh-40px)] overflow-y-scroll roblox-sidebar-scroll flex flex-col justify-between select-none transition-colors ${
+      className={`w-[244px] lg:w-[274px] shrink-0 h-[calc(100vh-40px)] overflow-y-scroll roblox-sidebar-scroll flex flex-col select-none transition-colors ${
         isDark ? 'bg-[#11141B] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
-      <div className="pt-[14px] px-4 pb-2">
+      <div className="pt-[10px] px-4 pb-4">
         {/* User row */}
         {sidebarProfileStyle === 'detailed' ? (
           <button
@@ -151,7 +151,7 @@ export function LeftSidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectNav(item.id)}
-                className={`w-full h-[48px] flex items-center justify-between px-2.5 rounded-[8px] transition-colors cursor-pointer text-left ${
+                className={`w-full h-[38px] flex items-center justify-between px-2.5 rounded-[8px] transition-colors cursor-pointer text-left ${
                   isDark
                     ? isExplicitNonDefault
                       ? 'bg-[#1F2533] font-semibold text-white'
@@ -161,16 +161,16 @@ export function LeftSidebar({
                       : 'hover:bg-[var(--rblx-hover-bg)] font-medium text-[#232527]'
                 }`}
               >
-                <span className="flex items-center gap-3.5 min-w-0">
+                <span className="flex items-center gap-3 min-w-0">
                   <img
                     src={item.iconSrc}
                     alt=""
-                    className={`w-[24px] h-[24px] object-contain shrink-0 select-none ${
+                    className={`w-[22px] h-[22px] object-contain shrink-0 select-none ${
                       isDark ? 'invert brightness-200' : ''
                     }`}
                     draggable={false}
                   />
-                  <span className="text-[15px] leading-tight truncate">{item.label}</span>
+                  <span className="text-[14.5px] leading-tight truncate">{item.label}</span>
                 </span>
 
                 {item.id === 'friends' && friendRequestCount > 0 && (
@@ -220,18 +220,6 @@ export function LeftSidebar({
             Subscribe
           </button>
         </div>
-      </div>
-
-      {/* Bottom starry space card peek */}
-      <div className="px-4 pt-1">
-        <button
-          type="button"
-          onClick={() => onSelectNav('roblox-plus')}
-          aria-label="Featured space experience"
-          className="w-full h-[42px] rounded-t-[8px] overflow-hidden block cursor-pointer hover:brightness-110 transition-all"
-        >
-          <SpaceSidebarPeek />
-        </button>
       </div>
     </aside>
   );

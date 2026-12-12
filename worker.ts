@@ -304,14 +304,56 @@ interface WorkerSiteState {
   updatedAt: number;
   adminPasscodeSalt?: string;
   adminPasscodeHash?: string;
+  adminPasscodeAlgo?: 'pbkdf2-v1';
   hmacSecret?: string;
+}
+
+interface WorkerAccessKey {
+  id: string;
+  key: string;
+  durationLabel: string;
+  durationMs: number | null;
+  createdAt: number;
+  expiresAt: number | null;
 }
 
 const SITE_STATE_CACHE_KEY = 'https://site-status.internal/v1/state.json';
 const SITE_STATE_KV_KEY = 'site-status-v1';
+const ACCESS_KEYS_CACHE_KEY = 'https://site-status.internal/v1/keys.json';
+const ACCESS_KEYS_KV_KEY = 'access-keys-v1';
+const VALID_WORKER_KEY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+const workerRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkWorkerRateLimit(request: Request): boolean {
+  const ip =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For') ||
+    'unknown';
+  const now = Date.now();
+  const entry = workerRateLimits.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    workerRateLimits.set(ip, { count: 1, resetAt: now + 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= 25) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.length % 2 === 0 ? hex : `0${hex}`;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 0xff;
+  }
+  return out;
 }
 
 function getEdgeCache(): Cache | null {
@@ -334,6 +376,7 @@ async function loadWorkerSiteState(env: Env): Promise<WorkerSiteState> {
           updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
           adminPasscodeSalt: parsed.adminPasscodeSalt,
           adminPasscodeHash: parsed.adminPasscodeHash,
+          adminPasscodeAlgo: parsed.adminPasscodeAlgo,
           hmacSecret: parsed.hmacSecret,
         };
       }
@@ -353,6 +396,7 @@ async function loadWorkerSiteState(env: Env): Promise<WorkerSiteState> {
           updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
           adminPasscodeSalt: parsed.adminPasscodeSalt,
           adminPasscodeHash: parsed.adminPasscodeHash,
+          adminPasscodeAlgo: parsed.adminPasscodeAlgo,
           hmacSecret: parsed.hmacSecret,
         };
       }
@@ -392,12 +436,126 @@ async function saveWorkerSiteState(env: Env, state: WorkerSiteState): Promise<vo
   }
 }
 
+function sanitizeWorkerKeys(rawList: unknown): WorkerAccessKey[] {
+  if (!Array.isArray(rawList)) return [];
+  const cleaned: WorkerAccessKey[] = [];
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<WorkerAccessKey>;
+    if (
+      typeof item.id === 'string' &&
+      VALID_WORKER_KEY_ID_RE.test(item.id) &&
+      typeof item.key === 'string' &&
+      item.key.length >= 1 &&
+      item.key.length <= 128 &&
+      typeof item.durationLabel === 'string' &&
+      item.durationLabel.length >= 1 &&
+      item.durationLabel.length <= 64 &&
+      typeof item.createdAt === 'number' &&
+      Number.isFinite(item.createdAt)
+    ) {
+      cleaned.push({
+        id: item.id,
+        key: item.key,
+        durationLabel: item.durationLabel,
+        durationMs:
+          typeof item.durationMs === 'number' && Number.isFinite(item.durationMs) && item.durationMs > 0
+            ? Math.round(item.durationMs)
+            : null,
+        createdAt: Math.round(item.createdAt),
+        expiresAt:
+          typeof item.expiresAt === 'number' && Number.isFinite(item.expiresAt) && item.expiresAt > 0
+            ? Math.round(item.expiresAt)
+            : null,
+      });
+    }
+  }
+  return cleaned.sort((a, b) => b.createdAt - a.createdAt).slice(0, 500);
+}
+
+async function loadWorkerKeys(env: Env): Promise<WorkerAccessKey[]> {
+  if (env.SITE_STATUS_KV) {
+    try {
+      const raw = await env.SITE_STATUS_KV.get(ACCESS_KEYS_KV_KEY);
+      if (raw) {
+        return sanitizeWorkerKeys(JSON.parse(raw));
+      }
+    } catch {
+      // Ignore KV read failure
+    }
+  }
+
+  const edgeCache = getEdgeCache();
+  if (edgeCache) {
+    try {
+      const cached = await edgeCache.match(ACCESS_KEYS_CACHE_KEY);
+      if (cached) {
+        return sanitizeWorkerKeys(await cached.json());
+      }
+    } catch {
+      // Ignore cache read failure
+    }
+  }
+
+  return [];
+}
+
+async function saveWorkerKeys(env: Env, keys: WorkerAccessKey[]): Promise<void> {
+  const serialized = JSON.stringify(keys.slice(0, 500));
+  if (env.SITE_STATUS_KV) {
+    try {
+      await env.SITE_STATUS_KV.put(ACCESS_KEYS_KV_KEY, serialized);
+    } catch {
+      // Ignore KV write failure
+    }
+  }
+
+  const edgeCache = getEdgeCache();
+  if (edgeCache) {
+    try {
+      await edgeCache.put(
+        ACCESS_KEYS_CACHE_KEY,
+        new Response(serialized, {
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=31536000',
+          },
+        })
+      );
+    } catch {
+      // Ignore cache write failure
+    }
+  }
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return toHex(new Uint8Array(buf));
 }
 
-async function hashWorkerPasscode(passcode: string, saltHex: string): Promise<string> {
+async function hashWorkerPasscodePbkdf2(passcode: string, saltHex: string): Promise<string> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passcode),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const saltBytes = hexToBytes(saltHex);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes.buffer as ArrayBuffer,
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+async function hashWorkerPasscodeLegacy(passcode: string, saltHex: string): Promise<string> {
   return sha256Hex(`${saltHex}:${passcode}`);
 }
 
@@ -410,10 +568,21 @@ function constantTimeStrEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
 async function signWorkerToken(secret: string, expiresAt: number): Promise<string> {
   const payload = String(expiresAt);
-  const sig = await sha256Hex(`${secret}.${payload}`);
-  return `${payload}.${sig}`;
+  const key = await importHmacKey(secret);
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return `${payload}.${toHex(new Uint8Array(sigBuf))}`;
 }
 
 async function verifyWorkerToken(secret: string | undefined, authHeader: string | null): Promise<boolean> {
@@ -422,11 +591,18 @@ async function verifyWorkerToken(secret: string | undefined, authHeader: string 
   const dot = token.indexOf('.');
   if (dot <= 0) return false;
   const expStr = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
+  const sigHex = token.slice(dot + 1);
   const exp = Number(expStr);
-  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
-  const expected = await sha256Hex(`${secret}.${expStr}`);
-  return constantTimeStrEqual(sig, expected);
+  if (!Number.isFinite(exp) || exp <= Date.now() || !/^[a-f0-9]+$/i.test(sigHex)) return false;
+
+  const key = await importHmacKey(secret);
+  const sigBytes = hexToBytes(sigHex);
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    sigBytes.buffer as ArrayBuffer,
+    new TextEncoder().encode(expStr)
+  );
 }
 
 export default {
@@ -448,7 +624,17 @@ export default {
       );
     }
 
+    if (url.pathname === '/api/admin/session' && request.method === 'GET') {
+      const state = await loadWorkerSiteState(env);
+      const secret = (env.KEY_ADMIN_SECRET ?? '').trim() || state.hmacSecret;
+      const authenticated = await verifyWorkerToken(secret, request.headers.get('Authorization'));
+      return jsonResponse({ authenticated }, 200);
+    }
+
     if (url.pathname === '/api/admin/claim' && request.method === 'POST') {
+      if (!checkWorkerRateLimit(request)) {
+        return jsonResponse({ error: 'Too many attempts. Wait a minute and try again.' }, 429);
+      }
       const state = await loadWorkerSiteState(env);
       const envCode = (env.KEY_ADMIN_PASSCODE ?? '').trim();
       if (envCode || state.adminPasscodeHash) {
@@ -460,12 +646,13 @@ export default {
         return jsonResponse({ error: 'Passcode must be between 4 and 128 characters.' }, 400);
       }
       const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-      const hash = await hashWorkerPasscode(raw, salt);
+      const hash = await hashWorkerPasscodePbkdf2(raw, salt);
       const hmacSecret = (env.KEY_ADMIN_SECRET ?? '').trim() || toHex(crypto.getRandomValues(new Uint8Array(32)));
       const nextState: WorkerSiteState = {
         ...state,
         adminPasscodeSalt: salt,
         adminPasscodeHash: hash,
+        adminPasscodeAlgo: 'pbkdf2-v1',
         hmacSecret,
         updatedAt: Date.now(),
       };
@@ -475,6 +662,9 @@ export default {
     }
 
     if (url.pathname === '/api/admin/login' && request.method === 'POST') {
+      if (!checkWorkerRateLimit(request)) {
+        return jsonResponse({ error: 'Too many attempts. Wait a minute and try again.' }, 429);
+      }
       const state = await loadWorkerSiteState(env);
       const envCode = (env.KEY_ADMIN_PASSCODE ?? '').trim();
       if (!envCode && !state.adminPasscodeHash) {
@@ -486,7 +676,10 @@ export default {
       if (envCode) {
         valid = constantTimeStrEqual(await sha256Hex(candidate), await sha256Hex(envCode));
       } else if (state.adminPasscodeSalt && state.adminPasscodeHash) {
-        const derived = await hashWorkerPasscode(candidate, state.adminPasscodeSalt);
+        const derived =
+          state.adminPasscodeAlgo === 'pbkdf2-v1'
+            ? await hashWorkerPasscodePbkdf2(candidate, state.adminPasscodeSalt)
+            : await hashWorkerPasscodeLegacy(candidate, state.adminPasscodeSalt);
         valid = constantTimeStrEqual(derived, state.adminPasscodeHash);
       }
       if (!candidate || !valid) {
@@ -498,6 +691,10 @@ export default {
       }
       const token = await signWorkerToken(hmacSecret, Date.now() + 24 * 60 * 60 * 1000);
       return jsonResponse({ ok: true, token }, 200);
+    }
+
+    if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
+      return jsonResponse({ ok: true }, 200);
     }
 
     if (url.pathname === '/api/site-status' && request.method === 'POST') {
@@ -529,6 +726,9 @@ export default {
     }
 
     if (url.pathname === '/api/site-status/restore' && request.method === 'POST') {
+      if (!checkWorkerRateLimit(request)) {
+        return jsonResponse({ error: 'Too many attempts. Wait a minute and try again.' }, 429);
+      }
       const body = (await request.json().catch(() => ({}))) as { heldMs?: unknown };
       const heldMs = typeof body.heldMs === 'number' ? body.heldMs : 0;
       if (!Number.isFinite(heldMs) || heldMs < 5000) {
@@ -550,6 +750,122 @@ export default {
         },
         200
       );
+    }
+
+    if (url.pathname === '/api/keys/verify' && request.method === 'POST') {
+      if (!checkWorkerRateLimit(request)) {
+        return jsonResponse({ ok: false, error: 'Too many key attempts. Wait a minute and try again.' }, 429);
+      }
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+      const rawKey = typeof body.key === 'string' ? body.key.trim() : '';
+      if (!rawKey || rawKey.length > 128) {
+        return jsonResponse({ ok: false, error: 'Invalid access key.' }, 400);
+      }
+      const keys = await loadWorkerKeys(env);
+      const keyId = await sha256Hex(rawKey);
+      const match = keys.find((item) => item.id === keyId && item.key === rawKey);
+      if (!match) {
+        return jsonResponse(
+          { ok: false, error: 'Invalid access key. Try again or create one in Admin Panel.' },
+          404
+        );
+      }
+      if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
+        return jsonResponse(
+          { ok: false, error: 'This key has expired. Create a new key in Admin Panel.' },
+          403
+        );
+      }
+      return jsonResponse({ ok: true, item: match }, 200);
+    }
+
+    if (url.pathname.startsWith('/api/keys/status/') && request.method === 'GET') {
+      const id = decodeURIComponent(url.pathname.slice('/api/keys/status/'.length)).trim();
+      if (!VALID_WORKER_KEY_ID_RE.test(id)) {
+        return jsonResponse({ active: false, reason: 'deleted' }, 400);
+      }
+      const keys = await loadWorkerKeys(env);
+      const match = keys.find((item) => item.id === id);
+      if (!match) {
+        return jsonResponse({ active: false, reason: 'deleted' }, 200);
+      }
+      if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
+        return jsonResponse({ active: false, reason: 'expired', expiresAt: match.expiresAt }, 200);
+      }
+      return jsonResponse({ active: true, expiresAt: match.expiresAt }, 200);
+    }
+
+    if (url.pathname === '/api/keys' && request.method === 'GET') {
+      const state = await loadWorkerSiteState(env);
+      const secret = (env.KEY_ADMIN_SECRET ?? '').trim() || state.hmacSecret;
+      const valid = await verifyWorkerToken(secret, request.headers.get('Authorization'));
+      if (!valid) {
+        return jsonResponse({ error: 'Admin authentication required.' }, 401);
+      }
+      const keys = await loadWorkerKeys(env);
+      return jsonResponse({ items: keys, persistent: Boolean(env.SITE_STATUS_KV) }, 200);
+    }
+
+    if (url.pathname === '/api/keys' && request.method === 'POST') {
+      const state = await loadWorkerSiteState(env);
+      const secret = (env.KEY_ADMIN_SECRET ?? '').trim() || state.hmacSecret;
+      const valid = await verifyWorkerToken(secret, request.headers.get('Authorization'));
+      if (!valid) {
+        return jsonResponse({ error: 'Admin authentication required.' }, 401);
+      }
+      const body = (await request.json().catch(() => ({}))) as {
+        key?: unknown;
+        durationMs?: unknown;
+        durationLabel?: unknown;
+      };
+      const rawKey = typeof body.key === 'string' ? body.key.trim() : '';
+      if (!rawKey || rawKey.length > 128) {
+        return jsonResponse({ error: 'Key must be between 1 and 128 characters.' }, 400);
+      }
+      const rawLabel =
+        typeof body.durationLabel === 'string' ? body.durationLabel.trim().slice(0, 64) : '';
+      const durationLabel = rawLabel || 'Lifetime';
+      const durationMs =
+        typeof body.durationMs === 'number' && Number.isFinite(body.durationMs) && body.durationMs > 0
+          ? Math.round(body.durationMs)
+          : null;
+
+      const keys = await loadWorkerKeys(env);
+      const keyId = await sha256Hex(rawKey);
+      const now = Date.now();
+      const existing = keys.find((item) => item.id === keyId);
+      if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
+        return jsonResponse({ error: `Key "${rawKey}" already exists.` }, 409);
+      }
+
+      const nextItem: WorkerAccessKey = {
+        id: keyId,
+        key: rawKey,
+        durationLabel,
+        durationMs,
+        createdAt: now,
+        expiresAt: durationMs !== null ? now + durationMs : null,
+      };
+      const nextKeys = [nextItem, ...keys.filter((item) => item.id !== keyId)].slice(0, 500);
+      await saveWorkerKeys(env, nextKeys);
+      return jsonResponse({ ok: true, item: nextItem }, 200);
+    }
+
+    if (url.pathname.startsWith('/api/keys/') && request.method === 'DELETE') {
+      const state = await loadWorkerSiteState(env);
+      const secret = (env.KEY_ADMIN_SECRET ?? '').trim() || state.hmacSecret;
+      const valid = await verifyWorkerToken(secret, request.headers.get('Authorization'));
+      if (!valid) {
+        return jsonResponse({ error: 'Admin authentication required.' }, 401);
+      }
+      const id = decodeURIComponent(url.pathname.slice('/api/keys/'.length)).trim();
+      if (!VALID_WORKER_KEY_ID_RE.test(id)) {
+        return jsonResponse({ error: 'Invalid key ID.' }, 400);
+      }
+      const keys = await loadWorkerKeys(env);
+      const nextKeys = keys.filter((item) => item.id !== id);
+      await saveWorkerKeys(env, nextKeys);
+      return jsonResponse({ ok: true }, 200);
     }
 
     if (url.pathname.startsWith('/api/roblox/user')) {

@@ -23,26 +23,8 @@ import {
 } from './components/AdminPanelModal';
 import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAndFaq';
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { FakeDeleteScreen } from './components/FakeDeleteScreen';
-import {
-  ACCESS_KEYS_COLLECTION,
-  ADMIN_EMAIL,
-  auth,
-  createAccessKeyInCloud,
-  db,
-  deleteAccessKeyFromCloud,
-  mapDocToAccessKeyItem,
-  restoreGlobalFakeDeleted,
-  setGlobalFakeDeleted,
-  signInWithGoogle,
-  SITE_STATUS_COLLECTION,
-  SITE_STATUS_DOC_ID,
-  subscribeAdminAccessKeys,
-  verifyAccessKeyInCloud,
-} from './firebase';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
@@ -153,16 +135,17 @@ export default function App() {
   const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
   const [uiDesignMode, setUiDesignMode] = useState<UiDesignMode>('normal');
 
-  // Website Access Key Gate state (synced globally via Cloud Firestore so created keys work on mobile/other browsers)
+  // Website Access Key Gate state (synced globally via backend / Worker KV)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
   const [unlockedAccessKey, setUnlockedAccessKey] = useState<AccessKeyItem | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
-  // Global Fake Delete maintenance mode state (synced via Firestore)
+  // Global Fake Delete maintenance mode & in-memory admin session state
   const [fakeDeleted, setFakeDeleted] = useState<boolean>(false);
   const [siteStatusChecked, setSiteStatusChecked] = useState<boolean>(false);
-  const [authReady, setAuthReady] = useState<boolean>(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [adminAuthConfigured, setAdminAuthConfigured] = useState<boolean>(true);
+  const [storagePersistent, setStoragePersistent] = useState<boolean>(true);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const activeAccessKey =
     (unlockedAccessKey
@@ -180,7 +163,7 @@ export default function App() {
     document.documentElement.setAttribute('data-ui-mode', uiDesignMode);
   }, [uiDesignMode]);
 
-  // Enforce active key expiration or deletion in real time
+  // Enforce active key expiration locally every second
   useEffect(() => {
     if (!unlockedAccessKey) return;
     const checkExpiration = () => {
@@ -196,169 +179,246 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [unlockedAccessKey]);
 
-  // Live single-document sync for the currently unlocked key (detects revocation/deletion across devices)
+  // Periodically check active key validity on the server (detects remote deletion/revocation)
   useEffect(() => {
-    if (!authReady || !unlockedAccessKey) return;
+    if (!unlockedAccessKey) return;
+    let cancelled = false;
     const keyId = unlockedAccessKey.id;
-    const keyRef = doc(db, ACCESS_KEYS_COLLECTION, keyId);
-    const unsubscribe = onSnapshot(
-      keyRef,
-      (snap) => {
-        if (!snap.exists()) {
+
+    const checkRemoteKey = async () => {
+      try {
+        const resp = await fetch(`/api/keys/status/${encodeURIComponent(keyId)}`, {
+          cache: 'no-store',
+        });
+        if (!resp.ok || cancelled) return;
+        const data = (await resp.json()) as {
+          active?: boolean;
+          reason?: 'deleted' | 'expired';
+        };
+        if (cancelled) return;
+        if (data.active === false) {
           setUnlockedAccessKey(null);
           setAdminPanelOpen(false);
           setSendRobuxOpen(false);
-          setLockNotice('Your active access key was deleted.');
+          setLockNotice(
+            data.reason === 'expired'
+              ? 'Your access key has expired. Enter or create a new key.'
+              : 'Your active access key was deleted.'
+          );
+        }
+      } catch {
+        // Ignore transient network errors during background key verification
+      }
+    };
+
+    const intervalId = window.setInterval(() => void checkRemoteKey(), 15000);
+    const onFocus = () => void checkRemoteKey();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [unlockedAccessKey?.id]);
+
+  // Poll global maintenance status & auth configuration across devices
+  useEffect(() => {
+    let cancelled = false;
+    const fetchSiteStatus = async () => {
+      try {
+        const resp = await fetch('/api/site-status', { cache: 'no-store' });
+        if (!resp.ok) {
+          if (!cancelled) setSiteStatusChecked(true);
           return;
         }
-        const latest = mapDocToAccessKeyItem(snap.id, snap.data() as Record<string, unknown>);
-        setUnlockedAccessKey(latest);
-      },
-      (err) => {
-        console.error('Failed to watch active key:', err);
+        const data = (await resp.json()) as {
+          fakeDeleted?: boolean;
+          authConfigured?: boolean;
+          persistent?: boolean;
+        };
+        if (cancelled) return;
+        setFakeDeleted(Boolean(data.fakeDeleted));
+        if (typeof data.authConfigured === 'boolean') {
+          setAdminAuthConfigured(data.authConfigured);
+        }
+        if (typeof data.persistent === 'boolean') {
+          setStoragePersistent(data.persistent);
+        }
+        setSiteStatusChecked(true);
+      } catch {
+        if (!cancelled) setSiteStatusChecked(true);
       }
-    );
-    return unsubscribe;
-  }, [authReady, unlockedAccessKey?.id]);
+    };
 
-  // Track Firebase Auth readiness across sessions
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-    });
-    return unsubscribe;
+    void fetchSiteStatus();
+    const intervalId = window.setInterval(() => void fetchSiteStatus(), 5000);
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchSiteStatus();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    };
   }, []);
 
-  // Subscribe to all access keys in real time when signed in as the verified admin
-  const isVerifiedAdmin =
-    Boolean(firebaseUser?.emailVerified) && firebaseUser?.email === ADMIN_EMAIL;
-
+  // Load admin access keys when authenticated in memory
   useEffect(() => {
-    if (!authReady || !isVerifiedAdmin) {
+    if (!adminToken) {
       setAccessKeys([]);
       return;
     }
-    const unsubscribe = subscribeAdminAccessKeys(
-      (items) => {
-        setAccessKeys(items);
-      },
-      (err) => {
-        console.error('Failed to sync admin access keys:', err);
-      }
-    );
-    return unsubscribe;
-  }, [authReady, isVerifiedAdmin]);
+    let cancelled = false;
 
-  // Subscribe in real time to shared global Fake Delete state across all browsers & URLs
-  useEffect(() => {
-    if (!authReady) return;
-    const statusRef = doc(db, SITE_STATUS_COLLECTION, SITE_STATUS_DOC_ID);
-    const unsubscribe = onSnapshot(
-      statusRef,
-      (snap) => {
-        if (snap.exists()) {
-          setFakeDeleted(Boolean(snap.data()?.fakeDeleted));
-        } else {
-          setFakeDeleted(false);
+    const loadAdminKeys = async () => {
+      try {
+        const resp = await fetch('/api/keys', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        if (resp.status === 401) {
+          if (!cancelled) {
+            setAdminToken(null);
+            setAccessKeys([]);
+          }
+          return;
         }
-        setSiteStatusChecked(true);
-      },
-      (err) => {
-        console.error('Failed to sync global site status:', err);
-        setSiteStatusChecked(true);
+        if (!resp.ok) return;
+        const data = (await resp.json()) as {
+          items?: AccessKeyItem[];
+          persistent?: boolean;
+        };
+        if (cancelled) return;
+        if (Array.isArray(data.items)) {
+          setAccessKeys(data.items);
+        }
+        if (typeof data.persistent === 'boolean') {
+          setStoragePersistent(data.persistent);
+        }
+      } catch {
+        // Ignore transient fetch errors
       }
-    );
-    return unsubscribe;
-  }, [authReady]);
+    };
 
-  const formatFirebaseErrorMessage = (err: unknown, fallback: string): string => {
-    const code =
-      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
-        ? (err as { code: string }).code
-        : '';
-    const raw = err instanceof Error ? err.message : String(err);
-    const combined = `${code} ${raw}`;
+    void loadAdminKeys();
+    const intervalId = window.setInterval(() => void loadAdminKeys(), 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [adminToken]);
 
-    if (
-      combined.includes('popup-closed-by-user') ||
-      combined.includes('cancelled-popup-request')
-    ) {
-      return 'Google sign-in popup was closed before finishing. Please try again.';
+  const handleAdminClaim = async (passcode: string): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const resp = await fetch('/api/admin/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.token) {
+        if (resp.status === 409) {
+          setAdminAuthConfigured(true);
+        }
+        return { ok: false, error: data.error || 'Could not set admin passcode.' };
+      }
+      setAdminAuthConfigured(true);
+      setAdminToken(data.token);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach server to set passcode.' };
     }
-    if (combined.includes('popup-blocked')) {
-      return 'Browser blocked the Google sign-in popup. Allow popups or open this app in a new tab and try again.';
+  };
+
+  const handleAdminLogin = async (passcode: string): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const resp = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.token) {
+        if (resp.status === 409) {
+          setAdminAuthConfigured(false);
+        }
+        return { ok: false, error: data.error || 'Incorrect admin passcode.' };
+      }
+      setAdminAuthConfigured(true);
+      setAdminToken(data.token);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach server to verify passcode.' };
     }
-    if (combined.includes('unauthorized-domain')) {
-      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-      return `Domain "${host}" is not authorized in Firebase Auth (${code || 'auth/unauthorized-domain'}).`;
-    }
-    if (combined.includes('operation-not-allowed')) {
-      return 'Google Sign-In provider is not enabled in Firebase Authentication.';
-    }
-    if (combined.includes('web-storage-unsupported') || combined.includes('storage')) {
-      return 'Browser blocked sign-in cookies/storage. Enable cookies or open in a regular browser tab.';
-    }
-    if (combined.includes('network-request-failed')) {
-      return 'Network error during Google sign-in. Check your connection and try again.';
-    }
-    if (combined.includes('internal-error') || combined.includes('operation-not-supported')) {
-      return 'Google sign-in popup could not load inside this preview frame. Open the app in a new browser tab and try again.';
-    }
-    if (combined.includes('Missing or insufficient permissions') || combined.includes('PERMISSION_DENIED')) {
-      return 'Only the authorized admin Google account can manage global settings.';
-    }
-    return code ? `${fallback} (${code})` : fallback;
   };
 
   const handleToggleFakeDelete = async (
     next: boolean
   ): Promise<{ ok: boolean; error?: string }> => {
+    if (!adminToken) {
+      return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
+    }
     try {
-      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
-        const signedInUser = await signInWithGoogle();
-        setFirebaseUser(signedInUser);
-      }
-      await setGlobalFakeDeleted(next);
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not update global maintenance status.'),
+      const resp = await fetch('/api/site-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ fakeDeleted: next }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        fakeDeleted?: boolean;
+        error?: string;
       };
+      if (resp.status === 401) {
+        setAdminToken(null);
+        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
+      }
+      if (!resp.ok) {
+        return { ok: false, error: data.error || 'Could not update site maintenance status.' };
+      }
+      setFakeDeleted(Boolean(data.fakeDeleted));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not update global maintenance status.' };
     }
   };
 
   const handleCornerRestore = async (): Promise<{
     ok: boolean;
-    needsSignIn?: boolean;
     error?: string;
   }> => {
-    if (!auth.currentUser) {
-      return { ok: false, needsSignIn: true };
-    }
     try {
-      await restoreGlobalFakeDeleted();
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not restore website.'),
+      const resp = await fetch('/api/site-status/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ heldMs: 5000 }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        fakeDeleted?: boolean;
+        error?: string;
       };
-    }
-  };
-
-  const handleSignInAndRestore = async (): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const signedInUser = await signInWithGoogle();
-      setFirebaseUser(signedInUser);
-      await restoreGlobalFakeDeleted();
+      if (!resp.ok) {
+        return { ok: false, error: data.error || 'Could not restore website.' };
+      }
+      setFakeDeleted(Boolean(data.fakeDeleted));
       return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not restore website.'),
-      };
+    } catch {
+      return { ok: false, error: 'Could not reach server to restore website.' };
     }
   };
 
@@ -401,30 +461,6 @@ export default function App() {
     }, 4500);
   };
 
-  const handleConnectCloudSync = async (): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const signedInUser =
-        auth.currentUser &&
-        auth.currentUser.email === ADMIN_EMAIL &&
-        auth.currentUser.emailVerified
-          ? auth.currentUser
-          : await signInWithGoogle();
-      setFirebaseUser(signedInUser);
-      if (signedInUser.email !== ADMIN_EMAIL || !signedInUser.emailVerified) {
-        return {
-          ok: false,
-          error: `Signed in as ${signedInUser.email ?? 'unknown'}, but only ${ADMIN_EMAIL} is authorized to sync keys.`,
-        };
-      }
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not connect Google Cloud Sync.'),
-      };
-    }
-  };
-
   const handleUnlockWithKey = async (
     rawKey: string
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -433,20 +469,29 @@ export default function App() {
       return { ok: false, error: 'Please enter an access key.' };
     }
     try {
-      const res = await verifyAccessKeyInCloud(clean);
-      if (!res.ok || !res.item) {
+      const resp = await fetch('/api/keys/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: clean }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        item?: AccessKeyItem;
+        error?: string;
+      };
+      if (!resp.ok || !data.ok || !data.item) {
         return {
           ok: false,
-          error: res.error || 'Invalid access key. Try again or create one in Admin Panel.',
+          error: data.error || 'Invalid access key. Try again or create one in Admin Panel.',
         };
       }
       setLockNotice(null);
-      setUnlockedAccessKey(res.item);
+      setUnlockedAccessKey(data.item);
       return { ok: true };
-    } catch (err) {
+    } catch {
       return {
         ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not verify access key right now.'),
+        error: 'Could not verify access key right now. Please try again.',
       };
     }
   };
@@ -460,45 +505,60 @@ export default function App() {
     if (!clean) {
       return { ok: false, error: 'Key name cannot be empty.' };
     }
+    if (!adminToken) {
+      return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
+    }
     try {
-      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
-        const signedInUser = await signInWithGoogle();
-        setFirebaseUser(signedInUser);
+      const resp = await fetch('/api/keys', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ key: clean, durationMs, durationLabel }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        item?: AccessKeyItem;
+        error?: string;
+      };
+      if (resp.status === 401) {
+        setAdminToken(null);
+        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
       }
-      if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
-        return {
-          ok: false,
-          error: `Only ${ADMIN_EMAIL} can create shared keys.`,
-        };
+      if (!resp.ok || !data.item) {
+        return { ok: false, error: data.error || 'Could not save access key.' };
       }
-      const created = await createAccessKeyInCloud(clean, durationMs, durationLabel);
+      const created = data.item;
       setAccessKeys((prev) => [created, ...prev.filter((k) => k.id !== created.id)]);
       return { ok: true };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('already exists')) {
-        return { ok: false, error: msg };
-      }
+    } catch {
       return {
         ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not save access key to cloud.'),
+        error: 'Could not save access key. Please try again.',
       };
     }
   };
 
   const handleDeleteKey = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!adminToken) {
+      return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
+    }
     try {
-      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
-        const signedInUser = await signInWithGoogle();
-        setFirebaseUser(signedInUser);
+      const resp = await fetch(`/api/keys/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      });
+      const data = (await resp.json().catch(() => ({}))) as { error?: string };
+      if (resp.status === 401) {
+        setAdminToken(null);
+        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
       }
-      if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
-        return {
-          ok: false,
-          error: `Only ${ADMIN_EMAIL} can delete keys.`,
-        };
+      if (!resp.ok) {
+        return { ok: false, error: data.error || 'Could not delete access key.' };
       }
-      await deleteAccessKeyFromCloud(id);
       setAccessKeys((prev) => prev.filter((k) => k.id !== id));
       if (unlockedAccessKey?.id === id) {
         setUnlockedAccessKey(null);
@@ -507,10 +567,10 @@ export default function App() {
         setLockNotice('Your active access key was deleted.');
       }
       return { ok: true };
-    } catch (err) {
+    } catch {
       return {
         ok: false,
-        error: formatFirebaseErrorMessage(err, 'Could not delete access key.'),
+        error: 'Could not delete access key.',
       };
     }
   };
@@ -717,17 +777,12 @@ export default function App() {
     showToast(added > 0 ? `Imported ${added} Roblox friends.` : 'All preset friends already imported.');
   };
 
-  if (!authReady || !siteStatusChecked) {
+  if (!siteStatusChecked) {
     return <div className="min-h-screen w-full bg-black" aria-busy="true" />;
   }
 
   if (fakeDeleted) {
-    return (
-      <FakeDeleteScreen
-        onRestoreFromCorner={handleCornerRestore}
-        onSignInAndRestore={handleSignInAndRestore}
-      />
-    );
+    return <FakeDeleteScreen onRestoreFromCorner={handleCornerRestore} />;
   }
 
   const appShell = (
@@ -747,8 +802,11 @@ export default function App() {
         colorTheme={colorTheme}
         lockNotice={lockNotice}
         fakeDeleted={fakeDeleted}
-        firebaseEmail={firebaseUser?.email ?? null}
-        onConnectCloudSync={handleConnectCloudSync}
+        adminAuthenticated={Boolean(adminToken)}
+        adminAuthConfigured={adminAuthConfigured}
+        storagePersistent={storagePersistent}
+        onAdminClaim={handleAdminClaim}
+        onAdminLogin={handleAdminLogin}
         onToggleFakeDelete={handleToggleFakeDelete}
         onUnlockWithKey={handleUnlockWithKey}
         onCreateKey={handleCreateKey}

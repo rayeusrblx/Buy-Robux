@@ -96,8 +96,11 @@ interface KeyAccessGateProps {
   colorTheme?: 'light' | 'dark';
   lockNotice?: string | null;
   fakeDeleted: boolean;
-  firebaseEmail: string | null;
-  onConnectCloudSync?: () => Promise<{ ok: boolean; error?: string }>;
+  adminAuthenticated: boolean;
+  adminAuthConfigured: boolean;
+  storagePersistent?: boolean;
+  onAdminClaim: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  onAdminLogin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
   onToggleFakeDelete: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
   onUnlockWithKey: (rawKey: string) => Promise<{ ok: boolean; error?: string }>;
   onCreateKey: (
@@ -108,16 +111,17 @@ interface KeyAccessGateProps {
   onDeleteKey: (id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
-export const ADMIN_PANEL_PASSWORD = '0408';
-
 export function KeyAccessGate({
   open,
   accessKeys,
   colorTheme = 'light',
   lockNotice = null,
   fakeDeleted,
-  firebaseEmail,
-  onConnectCloudSync,
+  adminAuthenticated,
+  adminAuthConfigured,
+  storagePersistent = true,
+  onAdminClaim,
+  onAdminLogin,
   onToggleFakeDelete,
   onUnlockWithKey,
   onCreateKey,
@@ -129,6 +133,7 @@ export function KeyAccessGate({
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [adminPwdInput, setAdminPwdInput] = useState('');
   const [adminPwdError, setAdminPwdError] = useState<string | null>(null);
+  const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [showAdminPwd, setShowAdminPwd] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -139,7 +144,6 @@ export function KeyAccessGate({
   const [customUnit, setCustomUnit] = useState<CustomDurationUnit>('hours');
   const [createBusy, setCreateBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [cloudConnectBusy, setCloudConnectBusy] = useState(false);
   const [adminMessage, setAdminMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -156,6 +160,7 @@ export function KeyAccessGate({
     setUnlockBusy(false);
     setAdminPwdInput('');
     setAdminPwdError(null);
+    setAdminAuthBusy(false);
     setShowAdminPwd(false);
     setFakeDeleteErr(null);
   }, [open, lockNotice]);
@@ -189,19 +194,42 @@ export function KeyAccessGate({
     }
   };
 
-  const handleAdminPasswordSubmit = (e: React.FormEvent) => {
+  const handleAdminPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (adminAuthBusy) return;
     const cleanPwd = adminPwdInput.trim();
-    if (cleanPwd !== ADMIN_PANEL_PASSWORD) {
+    if (cleanPwd.length < 4) {
       playTourSound('tap');
-      setAdminPwdError('Incorrect password. Please try again.');
+      setAdminPwdError(
+        adminAuthConfigured
+          ? 'Incorrect passcode. Please try again.'
+          : 'Passcode must be at least 4 characters.'
+      );
       return;
     }
-    playTourSound('next');
-    setAdminPwdInput('');
+
+    setAdminAuthBusy(true);
     setAdminPwdError(null);
-    setAdminMessage(null);
-    setView('admin');
+    try {
+      const res = adminAuthConfigured
+        ? await onAdminLogin(cleanPwd)
+        : await onAdminClaim(cleanPwd);
+      if (!res.ok) {
+        playTourSound('tap');
+        setAdminPwdError(res.error || 'Incorrect passcode. Please try again.');
+        return;
+      }
+      playTourSound('next');
+      setAdminPwdInput('');
+      setAdminPwdError(null);
+      setAdminMessage(null);
+      setView('admin');
+    } catch {
+      playTourSound('tap');
+      setAdminPwdError('Unable to verify admin passcode right now.');
+    } finally {
+      setAdminAuthBusy(false);
+    }
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -229,10 +257,10 @@ export function KeyAccessGate({
       setNewKeyInput('');
       setAdminMessage({
         type: 'ok',
-        text: `Created key "${trimmed}" (${dur.durationLabel}) and synced to all devices.`,
+        text: `Created key "${trimmed}" (${dur.durationLabel}) globally for all devices.`,
       });
     } catch {
-      setAdminMessage({ type: 'err', text: 'Could not save key to cloud. Try again.' });
+      setAdminMessage({ type: 'err', text: 'Could not save key. Try again.' });
     } finally {
       setCreateBusy(false);
     }
@@ -250,25 +278,9 @@ export function KeyAccessGate({
       }
       playTourSound('tap');
     } catch {
-      setAdminMessage({ type: 'err', text: 'Could not delete key from cloud.' });
+      setAdminMessage({ type: 'err', text: 'Could not delete key.' });
     } finally {
       setDeletingId(null);
-    }
-  };
-
-  const handleConnectCloudClick = async () => {
-    if (!onConnectCloudSync || cloudConnectBusy) return;
-    setCloudConnectBusy(true);
-    setAdminMessage(null);
-    try {
-      const res = await onConnectCloudSync();
-      if (!res.ok) {
-        setAdminMessage({ type: 'err', text: res.error || 'Could not connect Google Cloud Sync.' });
-        return;
-      }
-      playTourSound('next');
-    } finally {
-      setCloudConnectBusy(false);
     }
   };
 
@@ -421,7 +433,8 @@ export function KeyAccessGate({
                           setAdminPwdInput('');
                           setAdminPwdError(null);
                           setShowAdminPwd(false);
-                          setView('admin-password');
+                          setAdminMessage(null);
+                          setView(adminAuthenticated ? 'admin' : 'admin-password');
                         }}
                         className={`w-full h-[42px] rounded-[11px] text-[14px] font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                           isDark
@@ -454,14 +467,16 @@ export function KeyAccessGate({
                       />
                       <div>
                         <h2 className="text-[17px] font-bold leading-tight tracking-[-0.015em]">
-                          Admin Panel
+                          {adminAuthConfigured ? 'Admin Panel' : 'Set Admin Passcode'}
                         </h2>
                         <p
                           className={`text-[12px] ${
                             isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                           }`}
                         >
-                          Enter password to unlock Admin Panel
+                          {adminAuthConfigured
+                            ? 'Enter admin passcode to unlock Admin Panel'
+                            : 'Create an admin passcode (4+ chars) to manage global keys'}
                         </p>
                       </div>
                     </div>
@@ -483,13 +498,16 @@ export function KeyAccessGate({
                     </button>
                   </div>
 
-                  <form onSubmit={handleAdminPasswordSubmit} className="px-6 py-5 space-y-3.5">
+                  <form
+                    onSubmit={(e) => void handleAdminPasswordSubmit(e)}
+                    className="px-6 py-5 space-y-3.5"
+                  >
                     <div>
                       <label
                         htmlFor="gate-admin-password-input"
                         className="block text-[12px] font-semibold mb-1.5"
                       >
-                        Password
+                        {adminAuthConfigured ? 'Admin Passcode' : 'New Admin Passcode'}
                       </label>
                       <div
                         className={`h-[44px] px-3.5 rounded-[11px] border flex items-center gap-2.5 transition-colors focus-within:border-[#2558FF] ${
@@ -508,14 +526,17 @@ export function KeyAccessGate({
                         <input
                           id="gate-admin-password-input"
                           type={showAdminPwd ? 'text' : 'password'}
-                          inputMode="numeric"
                           autoFocus
                           value={adminPwdInput}
                           onChange={(e) => {
                             setAdminPwdInput(e.target.value);
                             if (adminPwdError) setAdminPwdError(null);
                           }}
-                          placeholder="Enter password..."
+                          placeholder={
+                            adminAuthConfigured
+                              ? 'Enter admin passcode...'
+                              : 'Choose a passcode (e.g. 0408)...'
+                          }
                           className={`w-full bg-transparent text-[14px] font-semibold focus:outline-none ${
                             isDark
                               ? 'text-white placeholder-[#6B7280]'
@@ -525,7 +546,7 @@ export function KeyAccessGate({
                         <button
                           type="button"
                           onClick={() => setShowAdminPwd((v) => !v)}
-                          aria-label={showAdminPwd ? 'Hide password' : 'Show password'}
+                          aria-label={showAdminPwd ? 'Hide passcode' : 'Show passcode'}
                           className={`p-1 rounded transition-colors cursor-pointer ${
                             isDark
                               ? 'text-[#9CA3AF] hover:text-white'
@@ -549,9 +570,14 @@ export function KeyAccessGate({
 
                     <button
                       type="submit"
-                      className="w-full h-[44px] rounded-[11px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold transition-colors cursor-pointer shadow-[0_4px_14px_rgba(37,88,255,0.28)]"
+                      disabled={adminAuthBusy}
+                      className="w-full h-[44px] rounded-[11px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] disabled:opacity-60 text-white text-[14.5px] font-bold transition-colors cursor-pointer shadow-[0_4px_14px_rgba(37,88,255,0.28)]"
                     >
-                      Unlock Admin Panel
+                      {adminAuthBusy
+                        ? 'Verifying...'
+                        : adminAuthConfigured
+                          ? 'Unlock Admin Panel'
+                          : 'Set Passcode & Continue'}
                     </button>
                   </form>
                 </motion.div>
@@ -607,54 +633,17 @@ export function KeyAccessGate({
 
                   {/* Admin Body */}
                   <div className="p-6 space-y-5 overflow-y-auto">
-                    {!firebaseEmail && (
+                    {!storagePersistent && (
                       <div
-                        className={`rounded-[12px] border p-3.5 space-y-2.5 ${
+                        className={`rounded-[12px] border p-3 text-[11.5px] leading-relaxed ${
                           isDark
-                            ? 'bg-[#141A29] border-[#293552]'
-                            : 'bg-[#f4f7ff] border-[#dce4ff]'
+                            ? 'bg-[#241B0D] border-[#523B18] text-[#FCD34D]'
+                            : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[12.5px] font-bold">Cross-Device Cloud Key Sync</div>
-                            <div
-                              className={`text-[11.5px] mt-0.5 ${
-                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                              }`}
-                            >
-                              Sign in with your Google admin account so created keys work on mobile and
-                              other browsers.
-                            </div>
-                          </div>
-                          {onConnectCloudSync && (
-                            <button
-                              type="button"
-                              disabled={cloudConnectBusy}
-                              onClick={() => void handleConnectCloudClick()}
-                              className="px-3.5 h-[34px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[12px] font-bold transition-colors cursor-pointer shrink-0"
-                            >
-                              {cloudConnectBusy ? 'Connecting...' : 'Sign In to Sync'}
-                            </button>
-                          )}
-                        </div>
-                        {adminMessage?.type === 'err' &&
-                          typeof window !== 'undefined' &&
-                          window.self !== window.top && (
-                            <div className="text-[11.5px] pt-1 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
-                              <span className={isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'}>
-                                Preview frame blocked popup?
-                              </span>
-                              <a
-                                href={window.location.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-bold text-[#2558FF] hover:underline"
-                              >
-                                Open App in New Tab
-                              </a>
-                            </div>
-                          )}
+                        Bind a Cloudflare KV namespace named{' '}
+                        <span className="font-bold">SITE_STATUS_KV</span> in your Worker Bindings
+                        so keys and Fake Delete sync globally across every country.
                       </div>
                     )}
 
@@ -790,7 +779,7 @@ export function KeyAccessGate({
                         className="w-full h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[13.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                       >
                         <Plus className="w-4 h-4" />
-                        <span>{createBusy ? 'Saving to Cloud...' : 'Create Key'}</span>
+                        <span>{createBusy ? 'Saving Key...' : 'Create Key'}</span>
                       </button>
                     </form>
 
@@ -953,24 +942,14 @@ export function KeyAccessGate({
                         </span>
                       </div>
 
-                      {!firebaseEmail ? (
-                        <p
-                          className={`text-[11.5px] font-medium ${
-                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                          }`}
-                        >
-                          Clicking Fake Delete will ask you to sign in with Google once so it syncs
-                          across every browser.
-                        </p>
-                      ) : (
-                        <p
-                          className={`text-[11.5px] font-medium ${
-                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                          }`}
-                        >
-                          Cloud sync active as <span className="font-bold">{firebaseEmail}</span>
-                        </p>
-                      )}
+                      <p
+                        className={`text-[11.5px] font-medium ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Hold the bottom-right corner for 5 seconds on the maintenance screen to
+                        restore access.
+                      </p>
 
                       {fakeDeleteErr && (
                         <p className="text-[12px] font-semibold text-[#DC2626]">{fakeDeleteErr}</p>

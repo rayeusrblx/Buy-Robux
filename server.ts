@@ -384,12 +384,23 @@ async function startServer() {
 
   const DATA_DIR = path.resolve(__dirname, '.data');
   const SITE_STATUS_FILE = path.resolve(DATA_DIR, 'site-status.json');
+  const ACCESS_KEYS_FILE = path.resolve(DATA_DIR, 'access-keys.json');
+  const VALID_KEY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
   interface PersistedSiteState {
     fakeDeleted: boolean;
     updatedAt: number;
     adminPasscodeSalt?: string;
     adminPasscodeHash?: string;
+  }
+
+  interface StoredAccessKey {
+    id: string;
+    key: string;
+    durationLabel: string;
+    durationMs: number | null;
+    createdAt: number;
+    expiresAt: number | null;
   }
 
   function loadPersistedSiteState(): PersistedSiteState {
@@ -423,7 +434,72 @@ async function startServer() {
     }
   }
 
+  function sanitizeStoredKeys(rawList: unknown): StoredAccessKey[] {
+    if (!Array.isArray(rawList)) return [];
+    const cleaned: StoredAccessKey[] = [];
+    for (const entry of rawList) {
+      if (!entry || typeof entry !== 'object') continue;
+      const item = entry as Partial<StoredAccessKey>;
+      if (
+        typeof item.id === 'string' &&
+        VALID_KEY_ID_RE.test(item.id) &&
+        typeof item.key === 'string' &&
+        item.key.length >= 1 &&
+        item.key.length <= 128 &&
+        typeof item.durationLabel === 'string' &&
+        item.durationLabel.length >= 1 &&
+        item.durationLabel.length <= 64 &&
+        typeof item.createdAt === 'number' &&
+        Number.isFinite(item.createdAt)
+      ) {
+        cleaned.push({
+          id: item.id,
+          key: item.key,
+          durationLabel: item.durationLabel,
+          durationMs:
+            typeof item.durationMs === 'number' && Number.isFinite(item.durationMs) && item.durationMs > 0
+              ? Math.round(item.durationMs)
+              : null,
+          createdAt: Math.round(item.createdAt),
+          expiresAt:
+            typeof item.expiresAt === 'number' && Number.isFinite(item.expiresAt) && item.expiresAt > 0
+              ? Math.round(item.expiresAt)
+              : null,
+        });
+      }
+    }
+    return cleaned.sort((a, b) => b.createdAt - a.createdAt).slice(0, 500);
+  }
+
+  function loadPersistedKeys(): StoredAccessKey[] {
+    try {
+      if (fs.existsSync(ACCESS_KEYS_FILE)) {
+        const raw = fs.readFileSync(ACCESS_KEYS_FILE, 'utf8');
+        return sanitizeStoredKeys(JSON.parse(raw));
+      }
+    } catch {
+      // Fallback to empty list if unreadable
+    }
+    return [];
+  }
+
+  function savePersistedKeys(keys: StoredAccessKey[]): void {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmpFile = path.resolve(DATA_DIR, `access-keys.${process.pid}.tmp`);
+      fs.writeFileSync(tmpFile, JSON.stringify(keys.slice(0, 500), null, 2), 'utf8');
+      fs.renameSync(tmpFile, ACCESS_KEYS_FILE);
+    } catch {
+      // Best-effort persistence on read-only filesystems
+    }
+  }
+
+  function computeKeyId(rawKey: string): string {
+    return crypto.createHash('sha256').update(rawKey.trim()).digest('hex');
+  }
+
   let siteState: PersistedSiteState = loadPersistedSiteState();
+  let storedKeys: StoredAccessKey[] = loadPersistedKeys();
   const adminSessions = new Map<string, number>();
   const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -487,7 +563,7 @@ async function startServer() {
       loginAttempts.set(ip, { count: 1, resetAt: now + 60 * 1000 });
       return true;
     }
-    if (entry.count >= 20) {
+    if (entry.count >= 25) {
       return false;
     }
     entry.count += 1;
@@ -612,6 +688,125 @@ async function startServer() {
       authConfigured: getEnvPasscode().length > 0 || Boolean(siteState.adminPasscodeHash),
       persistent: true,
     });
+  });
+
+  app.post('/api/keys/verify', (req, res) => {
+    if (!checkRateLimit(req)) {
+      res.status(429).json({ ok: false, error: 'Too many key attempts. Wait a minute and try again.' });
+      return;
+    }
+    const rawKey = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!rawKey || rawKey.length > 128) {
+      res.status(400).json({ ok: false, error: 'Invalid access key.' });
+      return;
+    }
+    storedKeys = loadPersistedKeys();
+    const keyId = computeKeyId(rawKey);
+    const match = storedKeys.find((item) => item.id === keyId && item.key === rawKey);
+    if (!match) {
+      res.status(404).json({
+        ok: false,
+        error: 'Invalid access key. Try again or create one in Admin Panel.',
+      });
+      return;
+    }
+    if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
+      res.status(403).json({
+        ok: false,
+        error: 'This key has expired. Create a new key in Admin Panel.',
+      });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, item: match });
+  });
+
+  app.get('/api/keys/status/:id', (req, res) => {
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!VALID_KEY_ID_RE.test(id)) {
+      res.status(400).json({ active: false, reason: 'deleted' });
+      return;
+    }
+    storedKeys = loadPersistedKeys();
+    const match = storedKeys.find((item) => item.id === id);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!match) {
+      res.json({ active: false, reason: 'deleted' });
+      return;
+    }
+    if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
+      res.json({ active: false, reason: 'expired', expiresAt: match.expiresAt });
+      return;
+    }
+    res.json({ active: true, expiresAt: match.expiresAt });
+  });
+
+  app.get('/api/keys', (req, res) => {
+    if (!isValidAdminSession(req)) {
+      res.status(401).json({ error: 'Admin authentication required.' });
+      return;
+    }
+    storedKeys = loadPersistedKeys();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: storedKeys, persistent: true });
+  });
+
+  app.post('/api/keys', (req, res) => {
+    if (!isValidAdminSession(req)) {
+      res.status(401).json({ error: 'Admin authentication required.' });
+      return;
+    }
+    const rawKey = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!rawKey || rawKey.length > 128) {
+      res.status(400).json({ error: 'Key must be between 1 and 128 characters.' });
+      return;
+    }
+    const rawLabel =
+      typeof req.body?.durationLabel === 'string' ? req.body.durationLabel.trim().slice(0, 64) : '';
+    const durationLabel = rawLabel || 'Lifetime';
+    const rawDurationMs = req.body?.durationMs;
+    const durationMs =
+      typeof rawDurationMs === 'number' && Number.isFinite(rawDurationMs) && rawDurationMs > 0
+        ? Math.round(rawDurationMs)
+        : null;
+
+    storedKeys = loadPersistedKeys();
+    const keyId = computeKeyId(rawKey);
+    const now = Date.now();
+    const existing = storedKeys.find((item) => item.id === keyId);
+    if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
+      res.status(409).json({ error: `Key "${rawKey}" already exists.` });
+      return;
+    }
+
+    const nextItem: StoredAccessKey = {
+      id: keyId,
+      key: rawKey,
+      durationLabel,
+      durationMs,
+      createdAt: now,
+      expiresAt: durationMs !== null ? now + durationMs : null,
+    };
+
+    storedKeys = [nextItem, ...storedKeys.filter((item) => item.id !== keyId)].slice(0, 500);
+    savePersistedKeys(storedKeys);
+    res.json({ ok: true, item: nextItem });
+  });
+
+  app.delete('/api/keys/:id', (req, res) => {
+    if (!isValidAdminSession(req)) {
+      res.status(401).json({ error: 'Admin authentication required.' });
+      return;
+    }
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!VALID_KEY_ID_RE.test(id)) {
+      res.status(400).json({ error: 'Invalid key ID.' });
+      return;
+    }
+    storedKeys = loadPersistedKeys();
+    storedKeys = storedKeys.filter((item) => item.id !== id);
+    savePersistedKeys(storedKeys);
+    res.json({ ok: true });
   });
 
   app.get('/api/roblox/user', async (req, res) => {

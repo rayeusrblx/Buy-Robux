@@ -22,6 +22,7 @@ export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const ADMIN_EMAIL = 'raijuytplayz@gmail.com';
 export const SITE_STATUS_COLLECTION = 'site_status';
@@ -103,8 +104,13 @@ async function testConnection(): Promise<void> {
 void testConnection();
 
 export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (error) {
+    console.error('Google sign-in error:', error);
+    throw error;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {

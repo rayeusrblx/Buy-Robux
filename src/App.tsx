@@ -273,21 +273,49 @@ export default function App() {
   }, [authReady]);
 
   const formatFirebaseErrorMessage = (err: unknown, fallback: string): string => {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : '';
     const raw = err instanceof Error ? err.message : String(err);
-    if (raw.includes('popup-closed-by-user') || raw.includes('cancelled-popup-request')) {
-      return 'Google sign-in was cancelled.';
+    const combined = `${code} ${raw}`;
+
+    if (
+      combined.includes('popup-closed-by-user') ||
+      combined.includes('cancelled-popup-request')
+    ) {
+      return 'Google sign-in popup was closed before finishing. Please try again.';
     }
-    if (raw.includes('Missing or insufficient permissions') || raw.includes('PERMISSION_DENIED')) {
-      return 'Only the authorized admin Google account can enable Fake Delete.';
+    if (combined.includes('popup-blocked')) {
+      return 'Browser blocked the Google sign-in popup. Allow popups or open this app in a new tab and try again.';
     }
-    return fallback;
+    if (combined.includes('unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return `Domain "${host}" is not authorized in Firebase Auth (${code || 'auth/unauthorized-domain'}).`;
+    }
+    if (combined.includes('operation-not-allowed')) {
+      return 'Google Sign-In provider is not enabled in Firebase Authentication.';
+    }
+    if (combined.includes('web-storage-unsupported') || combined.includes('storage')) {
+      return 'Browser blocked sign-in cookies/storage. Enable cookies or open in a regular browser tab.';
+    }
+    if (combined.includes('network-request-failed')) {
+      return 'Network error during Google sign-in. Check your connection and try again.';
+    }
+    if (combined.includes('internal-error') || combined.includes('operation-not-supported')) {
+      return 'Google sign-in popup could not load inside this preview frame. Open the app in a new browser tab and try again.';
+    }
+    if (combined.includes('Missing or insufficient permissions') || combined.includes('PERMISSION_DENIED')) {
+      return 'Only the authorized admin Google account can manage global settings.';
+    }
+    return code ? `${fallback} (${code})` : fallback;
   };
 
   const handleToggleFakeDelete = async (
     next: boolean
   ): Promise<{ ok: boolean; error?: string }> => {
     try {
-      if (!auth.currentUser) {
+      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
         const signedInUser = await signInWithGoogle();
         setFirebaseUser(signedInUser);
       }
@@ -375,12 +403,17 @@ export default function App() {
 
   const handleConnectCloudSync = async (): Promise<{ ok: boolean; error?: string }> => {
     try {
-      const signedInUser = auth.currentUser ?? (await signInWithGoogle());
+      const signedInUser =
+        auth.currentUser &&
+        auth.currentUser.email === ADMIN_EMAIL &&
+        auth.currentUser.emailVerified
+          ? auth.currentUser
+          : await signInWithGoogle();
       setFirebaseUser(signedInUser);
       if (signedInUser.email !== ADMIN_EMAIL || !signedInUser.emailVerified) {
         return {
           ok: false,
-          error: 'Only the authorized admin Google account can sync keys to the cloud.',
+          error: `Signed in as ${signedInUser.email ?? 'unknown'}, but only ${ADMIN_EMAIL} is authorized to sync keys.`,
         };
       }
       return { ok: true };
@@ -428,14 +461,14 @@ export default function App() {
       return { ok: false, error: 'Key name cannot be empty.' };
     }
     try {
-      if (!auth.currentUser) {
+      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
         const signedInUser = await signInWithGoogle();
         setFirebaseUser(signedInUser);
       }
       if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
         return {
           ok: false,
-          error: 'Only the authorized admin Google account can create shared keys.',
+          error: `Only ${ADMIN_EMAIL} can create shared keys.`,
         };
       }
       const created = await createAccessKeyInCloud(clean, durationMs, durationLabel);
@@ -455,14 +488,14 @@ export default function App() {
 
   const handleDeleteKey = async (id: string): Promise<{ ok: boolean; error?: string }> => {
     try {
-      if (!auth.currentUser) {
+      if (!auth.currentUser || auth.currentUser.email !== ADMIN_EMAIL) {
         const signedInUser = await signInWithGoogle();
         setFirebaseUser(signedInUser);
       }
       if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
         return {
           ok: false,
-          error: 'Only the authorized admin Google account can delete keys.',
+          error: `Only ${ADMIN_EMAIL} can delete keys.`,
         };
       }
       await deleteAccessKeyFromCloud(id);

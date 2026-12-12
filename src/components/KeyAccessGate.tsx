@@ -609,33 +609,52 @@ export function KeyAccessGate({
                   <div className="p-6 space-y-5 overflow-y-auto">
                     {!firebaseEmail && (
                       <div
-                        className={`rounded-[12px] border p-3.5 flex items-center justify-between gap-3 flex-wrap ${
+                        className={`rounded-[12px] border p-3.5 space-y-2.5 ${
                           isDark
                             ? 'bg-[#141A29] border-[#293552]'
                             : 'bg-[#f4f7ff] border-[#dce4ff]'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[12.5px] font-bold">Cross-Device Cloud Key Sync</div>
-                          <div
-                            className={`text-[11.5px] mt-0.5 ${
-                              isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                            }`}
-                          >
-                            Sign in with your Google admin account so created keys work on mobile and
-                            other browsers.
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[12.5px] font-bold">Cross-Device Cloud Key Sync</div>
+                            <div
+                              className={`text-[11.5px] mt-0.5 ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              Sign in with your Google admin account so created keys work on mobile and
+                              other browsers.
+                            </div>
                           </div>
+                          {onConnectCloudSync && (
+                            <button
+                              type="button"
+                              disabled={cloudConnectBusy}
+                              onClick={() => void handleConnectCloudClick()}
+                              className="px-3.5 h-[34px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[12px] font-bold transition-colors cursor-pointer shrink-0"
+                            >
+                              {cloudConnectBusy ? 'Connecting...' : 'Sign In to Sync'}
+                            </button>
+                          )}
                         </div>
-                        {onConnectCloudSync && (
-                          <button
-                            type="button"
-                            disabled={cloudConnectBusy}
-                            onClick={() => void handleConnectCloudClick()}
-                            className="px-3.5 h-[34px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[12px] font-bold transition-colors cursor-pointer shrink-0"
-                          >
-                            {cloudConnectBusy ? 'Connecting...' : 'Sign In to Sync'}
-                          </button>
-                        )}
+                        {adminMessage?.type === 'err' &&
+                          typeof window !== 'undefined' &&
+                          window.self !== window.top && (
+                            <div className="text-[11.5px] pt-1 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
+                              <span className={isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'}>
+                                Preview frame blocked popup?
+                              </span>
+                              <a
+                                href={window.location.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-[#2558FF] hover:underline"
+                              >
+                                Open App in New Tab
+                              </a>
+                            </div>
+                          )}
                       </div>
                     )}
 

@@ -35,6 +35,57 @@
         }
       },
       "required": ["email", "createdAt"]
+    },
+    "AccessKey": {
+      "title": "AccessKey",
+      "description": "Shared access key record keyed by deterministic SHA-256 hash of the key string for cross-device validation.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The access key value entered to unlock the site."
+        },
+        "durationLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Human-readable duration label (e.g. 24 Hours, Lifetime)."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Duration in milliseconds, or 0 for lifetime keys."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Creation epoch timestamp in milliseconds."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "description": "Expiration epoch timestamp in milliseconds, or 0 for lifetime keys."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the admin who created the key."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of key creation or extension."
+        }
+      },
+      "required": [
+        "key",
+        "durationLabel",
+        "durationMs",
+        "createdAtMs",
+        "expiresAtMs",
+        "createdBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -45,6 +96,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Private admin allowlist documents restricted to owner/admin reads and locked against client writes."
+    },
+    "/access_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/AccessKey" },
+      "description": "Shared access keys keyed by SHA-256 key hash; single-doc get allowed for exact key validation, list/write restricted to verified admin."
     }
   }
 }

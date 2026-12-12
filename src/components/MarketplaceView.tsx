@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Gift, Info, ShoppingCart, Star } from 'lucide-react';
 import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
-import { FeaturedBundleId, GiftButtonColor } from '../data/themes';
+import { FeaturedBundleId, GiftButtonColor, UiDesignMode } from '../data/themes';
 
 export interface MarketplaceItem {
   id: string;
@@ -155,6 +155,7 @@ interface MarketplaceViewProps {
   colorTheme: 'light' | 'dark';
   giftButtonColor?: GiftButtonColor;
   featuredBundle?: FeaturedBundleId;
+  uiDesignMode?: UiDesignMode;
   onBuyItem: (item: MarketplaceItem) => boolean;
   onOpenGiftModal: (item: MarketplaceItem) => void;
 }
@@ -164,6 +165,7 @@ export function MarketplaceView({
   colorTheme,
   giftButtonColor = 'green',
   featuredBundle = 'korblox-deathspeaker',
+  uiDesignMode = 'normal',
   onBuyItem,
   onOpenGiftModal,
 }: MarketplaceViewProps) {
@@ -187,6 +189,7 @@ export function MarketplaceView({
   }, [featuredBundle]);
 
   const isDark = colorTheme === 'dark';
+  const isMali = uiDesignMode === 'mali';
   const isOwned = ownedIds.includes(selectedItem.id);
   const inCart = cartIds.includes(selectedItem.id);
 
@@ -224,7 +227,9 @@ export function MarketplaceView({
         {/* Left: Item Square Preview + Favorite Star */}
         <div>
           <div
-            className={`relative aspect-square w-full rounded-[6px] overflow-hidden flex items-center justify-center transition-colors ${
+            className={`relative aspect-square w-full overflow-hidden flex items-center justify-center transition-all ${
+              isMali ? (isDark ? 'rblx-mali-card-dark' : 'rblx-mali-card') : 'rounded-[6px]'
+            } ${
               selectedItem.id === HEADLESS_HORSEMAN.id ? 'px-6 pt-5 pb-16' : 'p-6'
             } ${isDark ? 'bg-[#191E2A]' : 'bg-[#EDEEF1]'}`}
           >
@@ -252,7 +257,9 @@ export function MarketplaceView({
               <button
                 type="button"
                 onClick={() => setTryOnActive((v) => !v)}
-                className={`px-3 h-[30px] rounded-[6px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                className={`px-3 h-[30px] rounded-[6px] text-[12.5px] font-semibold transition-all cursor-pointer ${
+                  isMali ? 'rblx-mali-btn' : ''
+                } ${
                   tryOnActive
                     ? 'bg-[#2558FF] text-white'
                     : isDark
@@ -265,7 +272,9 @@ export function MarketplaceView({
               <button
                 type="button"
                 onClick={() => setIs3D((v) => !v)}
-                className={`px-2.5 h-[30px] rounded-[6px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2.5 h-[30px] rounded-[6px] text-[12.5px] font-semibold transition-all cursor-pointer ${
+                  isMali ? 'rblx-mali-btn' : ''
+                } ${
                   is3D
                     ? 'bg-[#2558FF] text-white'
                     : isDark
@@ -354,7 +363,9 @@ export function MarketplaceView({
             <button
               type="button"
               onClick={handleBuy}
-              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                isMali ? 'rblx-mali-btn-primary' : ''
+              } ${
                 isOwned
                   ? 'bg-[#10B981] text-white cursor-default'
                   : 'bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white'
@@ -373,7 +384,9 @@ export function MarketplaceView({
             <button
               type="button"
               onClick={handleToggleCart}
-              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-colors cursor-pointer ${
+              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer ${
+                isMali ? 'rblx-mali-btn' : ''
+              } ${
                 isDark
                   ? 'bg-[#232834] hover:bg-[#2E3545] text-white'
                   : 'bg-[#232527] hover:bg-[#17181A] text-white'
@@ -385,7 +398,9 @@ export function MarketplaceView({
             <button
               type="button"
               onClick={() => onOpenGiftModal(selectedItem)}
-              className={`w-full h-[40px] rounded-[8px] text-[14.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 border ${
+              className={`w-full h-[40px] rounded-[8px] text-[14.5px] font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-2 border ${
+                isMali ? 'rblx-mali-btn' : ''
+              } ${
                 giftButtonColor === 'green'
                   ? 'bg-[#00B06F] hover:bg-[#009960] active:bg-[#008553] border-transparent text-white'
                   : isDark

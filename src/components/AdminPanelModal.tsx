@@ -39,6 +39,7 @@ import {
   PAGE_BG_PRESETS,
   PageBgTheme,
   SidebarProfileStyle,
+  UiDesignMode,
 } from '../data/themes';
 import {
   AccessKeyItem,
@@ -136,6 +137,8 @@ export interface AdminPanelModalProps {
   onOpenMarketplacePage?: () => void;
   deviceMode: DevicePreviewMode;
   onChangeDeviceMode: (mode: DevicePreviewMode) => void;
+  uiDesignMode: UiDesignMode;
+  onChangeUiDesignMode: (mode: UiDesignMode) => void;
   accessKeys: AccessKeyItem[];
   activeAccessKey: AccessKeyItem | null;
   onLockWebsite: () => void;
@@ -325,6 +328,8 @@ export function AdminPanelModal({
   onOpenMarketplacePage,
   deviceMode,
   onChangeDeviceMode,
+  uiDesignMode,
+  onChangeUiDesignMode,
   accessKeys,
   activeAccessKey,
   onLockWebsite,
@@ -2433,14 +2438,172 @@ export function AdminPanelModal({
                     </button>
                   </div>
                 </div>
+
               </div>
             )}
             {/* TAB 8: MODES */}
             {tabId === 'modes' && (
               <div className="space-y-5">
-                <div className="flex items-start justify-between gap-4 flex-wrap">
+                {/* Roblox Mali UI & Button Style */}
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div>
+                      <h3 className="text-[17px] font-bold">Roblox Mali</h3>
+                      <p
+                        className={`text-[12.5px] mt-0.5 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Transform how UIs and buttons look across the entire site with glossy 3D pill buttons and elevated Mali cards. You can always turn it back to normal.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: UiDesignMode = uiDesignMode === 'mali' ? 'normal' : 'mali';
+                        onChangeUiDesignMode(next);
+                        onShowToast(
+                          next === 'mali'
+                            ? 'Roblox Mali enabled.'
+                            : 'Switched UI back to Normal.'
+                        );
+                      }}
+                      className={`px-4 h-[38px] rounded-[10px] text-[13px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
+                        uiDesignMode === 'mali'
+                          ? 'rblx-mali-btn-primary bg-[#059669] hover:bg-[#047857] text-white shadow-[0_4px_12px_rgba(5,150,105,0.28)]'
+                          : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white shadow-[0_4px_12px_rgba(37,88,255,0.28)]'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Roblox Mali</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Normal Roblox UI */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeUiDesignMode('normal');
+                        onShowToast('Switched UI back to Normal.');
+                      }}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        uiDesignMode === 'normal'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-bold">Normal</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              uiDesignMode === 'normal'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {uiDesignMode === 'normal' ? 'Selected' : 'Default'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Standard flat Roblox buttons and crisp classic borders.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-2.5 flex items-center justify-between gap-2 ${
+                          isDark ? 'bg-[#11141B] border-[#2A3142]' : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="h-[26px] px-3 rounded-[7px] bg-[#3a65ff] text-white text-[11px] font-bold flex items-center">
+                          Buy
+                        </div>
+                        <div
+                          className={`h-[26px] px-3 rounded-[7px] text-[11px] font-bold flex items-center ${
+                            isDark ? 'bg-[#262C3A] text-[#F3F4F6]' : 'bg-[#dcdde3] text-[#202225]'
+                          }`}
+                        >
+                          $4.99
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Roblox Mali UI */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeUiDesignMode('mali');
+                        onShowToast('Roblox Mali enabled.');
+                      }}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                        uiDesignMode === 'mali'
+                          ? 'border-[#059669] bg-[#059669]/5 shadow-[0_6px_20px_rgba(5,150,105,0.14)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-bold">Roblox Mali</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              uiDesignMode === 'mali'
+                                ? 'bg-[#059669] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {uiDesignMode === 'mali' ? 'Enabled' : 'Mali UI'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Elevated rounded Mali cards, frosted nav pills, and glossy 3D tactile capsule buttons.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[16px] border p-2.5 flex items-center justify-between gap-2 shadow-sm ${
+                          isDark ? 'bg-[#11141B] border-[#2A3142]' : 'bg-white border-[#dce7e2]'
+                        }`}
+                      >
+                        <div className="h-[26px] px-3.5 rounded-full bg-gradient-to-b from-[#10b981] to-[#059669] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#047857] text-white text-[11px] font-bold flex items-center">
+                          Buy
+                        </div>
+                        <div
+                          className={`h-[26px] px-3.5 rounded-full text-[11px] font-bold flex items-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_rgba(15,23,42,0.16)] ${
+                            isDark ? 'bg-[#262C3A] text-[#F3F4F6]' : 'bg-[#eceef4] text-[#202225]'
+                          }`}
+                        >
+                          $4.99
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`pt-4 border-t flex items-start justify-between gap-4 flex-wrap ${
+                    isDark ? 'border-[#262B38]' : 'border-[#e6e7ec]'
+                  }`}
+                >
                   <div>
-                    <h3 className="text-[17px] font-bold">Modes</h3>
+                    <h3 className="text-[17px] font-bold">Admin Panel Modes</h3>
                     <p
                       className={`text-[12.5px] mt-0.5 ${
                         isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
@@ -3330,6 +3493,8 @@ export function AdminPanelModal({
             transition={{ type: 'spring', stiffness: 380, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             className={`w-full max-w-[920px] rounded-[16px] border shadow-2xl flex flex-col overflow-hidden ${
+              uiDesignMode === 'mali' ? 'rblx-mali-modal' : ''
+            } ${
               deviceMode === 'mobile' ? 'h-[92%]' : 'h-[610px] max-h-[90vh]'
             } ${
               isDark

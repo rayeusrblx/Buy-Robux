@@ -1,7 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
-import { DevicePreviewMode, SidebarProfileStyle } from '../data/themes';
+import { DevicePreviewMode, SidebarProfileStyle, UiDesignMode } from '../data/themes';
 import { RobloxPlusHexIcon, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
 import type { TopTab } from './TopNavBar';
 
@@ -36,6 +36,7 @@ interface LeftSidebarProps {
   activeTopTab?: TopTab;
   onSelectTopTab?: (tab: TopTab) => void;
   deviceMode?: DevicePreviewMode;
+  uiDesignMode?: UiDesignMode;
 }
 
 const MOBILE_TOP_TABS: TopTab[] = ['Charts', 'Marketplace', 'Create', 'Robux'];
@@ -72,10 +73,12 @@ export function LeftSidebar({
   activeTopTab,
   onSelectTopTab,
   deviceMode = 'pc',
+  uiDesignMode = 'normal',
 }: LeftSidebarProps) {
   const isDark = colorTheme === 'dark';
   const isForceMobile = deviceMode === 'mobile';
   const isForceIpad = deviceMode === 'ipad';
+  const isMali = uiDesignMode === 'mali';
 
   const renderSidebarInner = (isMobileDrawer: boolean) => (
     <div className="pt-[10px] px-4 pb-6">
@@ -195,7 +198,7 @@ export function LeftSidebar({
       )}
 
       {/* Primary vertical nav list */}
-      <nav>
+      <nav className={isMali ? 'space-y-1' : ''}>
         {NAV_ITEMS.map((item) => {
           const isExplicitNonDefault = activeNav !== 'roblox-plus' && activeNav === item.id;
           return (
@@ -206,14 +209,24 @@ export function LeftSidebar({
                 onSelectNav(item.id);
                 if (isMobileDrawer) onCloseMobile?.();
               }}
-              className={`w-full h-[38px] flex items-center justify-between px-2.5 rounded-[8px] transition-colors cursor-pointer text-left ${
-                isDark
-                  ? isExplicitNonDefault
-                    ? 'bg-[#1F2533] font-semibold text-white'
-                    : 'hover:bg-[#1B202C] font-medium text-[#E5E7EB]'
-                  : isExplicitNonDefault
-                    ? 'bg-[var(--rblx-pill-bg)] font-semibold text-[#111213]'
-                    : 'hover:bg-[var(--rblx-hover-bg)] font-medium text-[#232527]'
+              className={`w-full flex items-center justify-between transition-all cursor-pointer text-left ${
+                isMali ? 'h-[40px] px-3 rounded-[14px]' : 'h-[38px] px-2.5 rounded-[8px]'
+              } ${
+                isMali
+                  ? isDark
+                    ? isExplicitNonDefault
+                      ? 'bg-[#10B981]/20 text-[#34D399] font-bold shadow-[inset_0_0_0_1px_rgba(52,211,153,0.3)]'
+                      : 'hover:bg-[#1B2230] hover:translate-x-0.5 font-medium text-[#E5E7EB]'
+                    : isExplicitNonDefault
+                      ? 'bg-[#00B06F]/12 text-[#047857] font-bold shadow-[inset_0_0_0_1px_rgba(5,150,105,0.28)]'
+                      : 'hover:bg-[#eef5f2] hover:translate-x-0.5 font-medium text-[#232527]'
+                  : isDark
+                    ? isExplicitNonDefault
+                      ? 'bg-[#1F2533] font-semibold text-white'
+                      : 'hover:bg-[#1B202C] font-medium text-[#E5E7EB]'
+                    : isExplicitNonDefault
+                      ? 'bg-[var(--rblx-pill-bg)] font-semibold text-[#111213]'
+                      : 'hover:bg-[var(--rblx-hover-bg)] font-medium text-[#232527]'
               }`}
             >
               <span className="flex items-center gap-3 min-w-0">
@@ -229,7 +242,11 @@ export function LeftSidebar({
               </span>
 
               {item.id === 'friends' && friendRequestCount > 0 && (
-                <span className="w-[20px] h-[20px] rounded-full bg-[#335fff] text-white text-[11.5px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                <span
+                  className={`w-[20px] h-[20px] rounded-full text-white text-[11.5px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                    isMali ? 'bg-[#059669]' : 'bg-[#335fff]'
+                  }`}
+                >
                   {friendRequestCount}
                 </span>
               )}
@@ -240,10 +257,14 @@ export function LeftSidebar({
 
       {/* Promo card */}
       <div
-        className={`mt-3 border rounded-[10px] p-3.5 transition-colors ${
-          isDark
-            ? 'bg-[#171B24] border-[#262B38]'
-            : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
+        className={`mt-3 border transition-all ${
+          isMali
+            ? isDark
+              ? 'rblx-mali-card-dark p-4 bg-[#171C26] border-[#293244]'
+              : 'rblx-mali-card p-4 bg-white border-[#dce6e0]'
+            : isDark
+              ? 'rounded-[10px] p-3.5 bg-[#171B24] border-[#262B38]'
+              : 'rounded-[10px] p-3.5 bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
         }`}
       >
         <img
@@ -269,11 +290,15 @@ export function LeftSidebar({
             onSubscribeClick();
             if (isMobileDrawer) onCloseMobile?.();
           }}
-          className={`mt-3.5 text-[12.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer ${
-            isDark
-              ? 'text-[#F3F4F6] hover:text-[#6B93FF]'
-              : 'text-[#232527] hover:text-[#335fff]'
-          }`}
+          className={
+            isMali
+              ? 'rblx-mali-btn-primary mt-3.5 w-full h-[36px] text-[12.5px] font-bold flex items-center justify-center cursor-pointer'
+              : `mt-3.5 text-[12.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer ${
+                  isDark
+                    ? 'text-[#F3F4F6] hover:text-[#6B93FF]'
+                    : 'text-[#232527] hover:text-[#335fff]'
+                }`
+          }
         >
           Subscribe
         </button>

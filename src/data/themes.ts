@@ -21,6 +21,8 @@ export type FeaturedBundleId = 'korblox-deathspeaker' | 'headless-horseman';
 
 export type DevicePreviewMode = 'pc' | 'ipad' | 'mobile';
 
+export type UiDesignMode = 'normal' | 'mali';
+
 export interface PageBgPreset {
   id: PageBgTheme;
   label: string;

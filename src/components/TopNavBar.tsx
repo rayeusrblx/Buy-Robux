@@ -9,7 +9,7 @@ import {
   VerifiedBadgeIcon,
 } from './RobloxIcons';
 import { formatRobuxDisplay } from './AdminPanelModal';
-import { DevicePreviewMode } from '../data/themes';
+import { DevicePreviewMode, UiDesignMode } from '../data/themes';
 
 export type TopTab = 'Charts' | 'Marketplace' | 'Create' | 'Robux';
 
@@ -49,6 +49,7 @@ interface TopNavBarProps {
   mobileSidebarOpen?: boolean;
   onToggleMobileSidebar?: () => void;
   deviceMode?: DevicePreviewMode;
+  uiDesignMode?: UiDesignMode;
 }
 
 const TOP_LINKS: TopTab[] = ['Charts', 'Marketplace', 'Create', 'Robux'];
@@ -91,6 +92,7 @@ export function TopNavBar({
   mobileSidebarOpen = false,
   onToggleMobileSidebar,
   deviceMode = 'pc',
+  uiDesignMode = 'normal',
 }: TopNavBarProps) {
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -103,6 +105,7 @@ export function TopNavBar({
   const isDark = colorTheme === 'dark';
   const isForceMobile = deviceMode === 'mobile';
   const isForceIpad = deviceMode === 'ipad';
+  const isMali = uiDesignMode === 'mali';
 
   useEffect(() => {
     if (typeof searchQueryValue === 'string') {
@@ -148,12 +151,16 @@ export function TopNavBar({
 
   return (
     <header
-      className={`h-[40px] w-full border-b ${
+      className={`${isMali ? 'h-[46px] backdrop-blur-md shadow-[0_4px_18px_rgba(15,23,42,0.06)]' : 'h-[40px]'} w-full border-b ${
         isForceMobile ? 'px-3 gap-2' : isForceIpad ? 'px-4 gap-3' : 'px-3 md:px-5 gap-2 md:gap-4'
-      } flex items-center shrink-0 z-50 relative transition-colors ${
-        isDark
-          ? 'bg-[#14171F] border-[#252A36] text-[#F3F4F6]'
-          : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
+      } flex items-center shrink-0 z-50 relative transition-all ${
+        isMali
+          ? isDark
+            ? 'bg-[#121620]/90 border-[#263042] text-[#F3F4F6]'
+            : 'bg-white/90 border-[#dce4e0] text-[#202225]'
+          : isDark
+            ? 'bg-[#14171F] border-[#252A36] text-[#F3F4F6]'
+            : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
       }`}
     >
       {/* Left: Mobile (3 lines + tilted block icon) / PC (exact ROBLOX SELECT logo) + 4 nav links */}
@@ -211,8 +218,10 @@ export function TopNavBar({
             isForceMobile
               ? 'hidden'
               : isForceIpad
-                ? 'flex items-center gap-4 ml-1'
-                : 'hidden md:flex items-center gap-6 lg:gap-11 xl:gap-[58px] ml-1 lg:ml-2'
+                ? 'flex items-center gap-3 ml-1'
+                : isMali
+                  ? 'hidden md:flex items-center gap-2 lg:gap-4 ml-1 lg:ml-2'
+                  : 'hidden md:flex items-center gap-6 lg:gap-11 xl:gap-[58px] ml-1 lg:ml-2'
           }`}
           aria-label="Primary navigation"
         >
@@ -223,14 +232,20 @@ export function TopNavBar({
                 key={link}
                 type="button"
                 onClick={() => onSelectTopTab(link)}
-                className={`${isForceIpad ? 'text-[13px]' : 'text-[14px]'} leading-none py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  isDark
+                className={`${isForceIpad ? 'text-[13px]' : 'text-[14px]'} leading-none whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                  isMali
                     ? isActive
-                      ? 'font-medium text-white'
-                      : 'font-medium text-[#D1D5DB] hover:text-[#6B93FF]'
-                    : isActive
-                      ? 'font-medium text-[#202225]'
-                      : 'font-medium text-[#232527] hover:text-[#3b5fff]'
+                      ? 'px-3.5 py-1.5 rounded-full font-bold text-white bg-gradient-to-b from-[#10b981] to-[#059669] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#047857]'
+                      : isDark
+                        ? 'px-3 py-1.5 rounded-full font-semibold text-[#D1D5DB] hover:bg-[#1E2534] hover:text-white'
+                        : 'px-3 py-1.5 rounded-full font-semibold text-[#232527] hover:bg-[#eaf3ef] hover:text-[#047857]'
+                    : isDark
+                      ? isActive
+                        ? 'py-1 font-medium text-white'
+                        : 'py-1 font-medium text-[#D1D5DB] hover:text-[#6B93FF]'
+                      : isActive
+                        ? 'py-1 font-medium text-[#202225]'
+                        : 'py-1 font-medium text-[#232527] hover:text-[#3b5fff]'
                 }`}
               >
                 {link}
@@ -252,10 +267,18 @@ export function TopNavBar({
         }`}
       >
         <div
-          className={`flex items-center h-[28px] w-full border rounded-[8px] px-2.5 transition-colors ${
+          className={`flex items-center w-full border transition-all ${
+            isMali
+              ? 'h-[32px] rounded-full px-3.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)]'
+              : 'h-[28px] rounded-[8px] px-2.5'
+          } ${
             isDark
-              ? 'bg-[#1D222E] border-[#2C3344] focus-within:border-[#4D77FF] focus-within:bg-[#161A23]'
-              : 'bg-[var(--rblx-input-bg)] border-[var(--rblx-topbar-border)] focus-within:border-[#b8bcc4] focus-within:bg-white'
+              ? isMali
+                ? 'bg-[#1D2330] border-[#2D374B] focus-within:border-[#10B981] focus-within:bg-[#161B25]'
+                : 'bg-[#1D222E] border-[#2C3344] focus-within:border-[#4D77FF] focus-within:bg-[#161A23]'
+              : isMali
+                ? 'bg-[#f1f5f3] border-[#d6e2dc] focus-within:border-[#10B981] focus-within:bg-white'
+                : 'bg-[var(--rblx-input-bg)] border-[var(--rblx-topbar-border)] focus-within:border-[#b8bcc4] focus-within:bg-white'
           }`}
         >
           <Search
@@ -519,8 +542,14 @@ export function TopNavBar({
         <button
           type="button"
           onClick={onOpenNotifications}
-          className={`relative p-1 rounded-[6px] transition-colors cursor-pointer ${
-            isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#e8eaee]'
+          className={`relative transition-all cursor-pointer ${
+            isMali
+              ? isDark
+                ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
+                : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
+              : isDark
+                ? 'p-1 rounded-[6px] hover:bg-[#222836]'
+                : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
           }`}
           aria-label="Notifications"
           title="Notifications"
@@ -547,8 +576,14 @@ export function TopNavBar({
             }}
             aria-expanded={robuxMenuOpen}
             aria-haspopup="menu"
-            className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-[6px] transition-colors cursor-pointer ${
-              isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+            className={`inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              isMali
+                ? isDark
+                  ? 'px-3 py-1 rounded-full bg-[#1C2230] border border-[#2C364A] text-[#F3F4F6] hover:bg-[#252D3F] shadow-xs'
+                  : 'px-3 py-1 rounded-full bg-[#f1f5f3] border border-[#dce6e0] text-[#232527] hover:bg-[#e4eee9] shadow-xs'
+                : isDark
+                  ? 'px-1.5 py-0.5 rounded-[6px] text-[#F3F4F6] hover:bg-[#222836]'
+                  : 'px-1.5 py-0.5 rounded-[6px] text-[#232527] hover:bg-[#e8eaee]'
             }`}
             aria-label="Robux menu"
             title="Robux Balance"
@@ -579,7 +614,9 @@ export function TopNavBar({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.95 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute right-[-22px] top-[34px] w-[224px] border rounded-[14px] shadow-[0_6px_22px_rgba(0,0,0,0.14)] py-2 z-50 origin-top-right ${
+                className={`absolute right-[-22px] top-[34px] w-[224px] border ${
+                  isMali ? 'rounded-[20px]' : 'rounded-[14px]'
+                } shadow-[0_6px_22px_rgba(0,0,0,0.14)] py-2 z-50 origin-top-right ${
                   isDark
                     ? 'bg-[#171B24] border-[#2A3142]'
                     : 'bg-white border-[#e2e4e9]'
@@ -615,8 +652,14 @@ export function TopNavBar({
             onClick={() => onGearMenuOpenChange(!gearMenuOpen)}
             aria-expanded={gearMenuOpen}
             aria-haspopup="menu"
-            className={`p-1 rounded-[6px] transition-colors cursor-pointer ${
-              isDark ? 'hover:bg-[#222836]' : 'hover:bg-[#e8eaee]'
+            className={`transition-all cursor-pointer ${
+              isMali
+                ? isDark
+                  ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
+                  : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
+                : isDark
+                  ? 'p-1 rounded-[6px] hover:bg-[#222836]'
+                  : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
             }`}
             aria-label="Settings"
             title="Settings"

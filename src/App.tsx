@@ -28,13 +28,20 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { FakeDeleteScreen } from './components/FakeDeleteScreen';
 import {
+  ACCESS_KEYS_COLLECTION,
+  ADMIN_EMAIL,
   auth,
+  createAccessKeyInCloud,
   db,
+  deleteAccessKeyFromCloud,
+  mapDocToAccessKeyItem,
   restoreGlobalFakeDeleted,
   setGlobalFakeDeleted,
   signInWithGoogle,
   SITE_STATUS_COLLECTION,
   SITE_STATUS_DOC_ID,
+  subscribeAdminAccessKeys,
+  verifyAccessKeyInCloud,
 } from './firebase';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
@@ -49,6 +56,7 @@ import {
   GiftButtonColor,
   PageBgTheme,
   SidebarProfileStyle,
+  UiDesignMode,
 } from './data/themes';
 import {
   ChatThread,
@@ -84,30 +92,6 @@ const INITIAL_ADMIN_FRIENDS: AdminFriend[] = [
 ];
 
 const AVATAR_COLORS = ['#DCE8DF', '#FDE8D8', '#E0E7FF', '#FCE7F3', '#FEF3C7'];
-const ACCESS_KEYS_STORAGE_KEY = 'rblx_plus_access_keys_v1';
-
-function loadInitialAccessKeys(): AccessKeyItem[] {
-  const now = Date.now();
-  const fallback: AccessKeyItem[] = [
-    {
-      id: 'key-default-test-1',
-      key: 'test-key-1',
-      durationLabel: '24 Hours',
-      durationMs: 24 * 3600 * 1000,
-      createdAt: now,
-      expiresAt: now + 24 * 3600 * 1000,
-    },
-  ];
-  try {
-    const raw = window.localStorage.getItem(ACCESS_KEYS_STORAGE_KEY);
-    if (raw === null) return fallback;
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return fallback;
-    return parsed as AccessKeyItem[];
-  } catch {
-    return fallback;
-  }
-}
 
 async function lookupRobloxUser(query: string): Promise<RobloxLookupResponse | null> {
   const clean = query.replace(/^@/, '').trim();
@@ -167,10 +151,11 @@ export default function App() {
   const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
+  const [uiDesignMode, setUiDesignMode] = useState<UiDesignMode>('normal');
 
-  // Website Access Key Gate state (locked on open until a valid key is confirmed)
-  const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>(loadInitialAccessKeys);
-  const [activeKeyId, setActiveKeyId] = useState<string | null>(null);
+  // Website Access Key Gate state (synced globally via Cloud Firestore so created keys work on mobile/other browsers)
+  const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
+  const [unlockedAccessKey, setUnlockedAccessKey] = useState<AccessKeyItem | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
   // Global Fake Delete maintenance mode state (synced via Firestore)
@@ -179,7 +164,10 @@ export default function App() {
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
-  const activeAccessKey = accessKeys.find((k) => k.id === activeKeyId) ?? null;
+  const activeAccessKey =
+    (unlockedAccessKey
+      ? accessKeys.find((k) => k.id === unlockedAccessKey.id) ?? unlockedAccessKey
+      : null);
   const isWebsiteUnlocked = activeAccessKey !== null;
 
   const isDark = colorTheme === 'dark';
@@ -188,38 +176,50 @@ export default function App() {
     document.documentElement.setAttribute('data-page-bg', isDark ? 'white' : pageBgTheme);
   }, [isDark, pageBgTheme]);
 
-  // Persist access keys across sessions
   useEffect(() => {
-    try {
-      window.localStorage.setItem(ACCESS_KEYS_STORAGE_KEY, JSON.stringify(accessKeys));
-    } catch {
-      // Ignore storage quota restrictions
-    }
-  }, [accessKeys]);
+    document.documentElement.setAttribute('data-ui-mode', uiDesignMode);
+  }, [uiDesignMode]);
 
   // Enforce active key expiration or deletion in real time
   useEffect(() => {
-    if (!activeKeyId) return;
-    const checkKeyValidity = () => {
-      const current = accessKeys.find((k) => k.id === activeKeyId);
-      if (!current) {
-        setActiveKeyId(null);
-        setAdminPanelOpen(false);
-        setSendRobuxOpen(false);
-        setLockNotice('Your active access key was deleted.');
-        return;
-      }
-      if (current.expiresAt !== null && current.expiresAt <= Date.now()) {
-        setActiveKeyId(null);
+    if (!unlockedAccessKey) return;
+    const checkExpiration = () => {
+      if (unlockedAccessKey.expiresAt !== null && unlockedAccessKey.expiresAt <= Date.now()) {
+        setUnlockedAccessKey(null);
         setAdminPanelOpen(false);
         setSendRobuxOpen(false);
         setLockNotice('Your access key has expired. Enter or create a new key.');
       }
     };
-    checkKeyValidity();
-    const id = window.setInterval(checkKeyValidity, 1000);
+    checkExpiration();
+    const id = window.setInterval(checkExpiration, 1000);
     return () => window.clearInterval(id);
-  }, [activeKeyId, accessKeys]);
+  }, [unlockedAccessKey]);
+
+  // Live single-document sync for the currently unlocked key (detects revocation/deletion across devices)
+  useEffect(() => {
+    if (!authReady || !unlockedAccessKey) return;
+    const keyId = unlockedAccessKey.id;
+    const keyRef = doc(db, ACCESS_KEYS_COLLECTION, keyId);
+    const unsubscribe = onSnapshot(
+      keyRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setUnlockedAccessKey(null);
+          setAdminPanelOpen(false);
+          setSendRobuxOpen(false);
+          setLockNotice('Your active access key was deleted.');
+          return;
+        }
+        const latest = mapDocToAccessKeyItem(snap.id, snap.data() as Record<string, unknown>);
+        setUnlockedAccessKey(latest);
+      },
+      (err) => {
+        console.error('Failed to watch active key:', err);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, unlockedAccessKey?.id]);
 
   // Track Firebase Auth readiness across sessions
   useEffect(() => {
@@ -229,6 +229,26 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Subscribe to all access keys in real time when signed in as the verified admin
+  const isVerifiedAdmin =
+    Boolean(firebaseUser?.emailVerified) && firebaseUser?.email === ADMIN_EMAIL;
+
+  useEffect(() => {
+    if (!authReady || !isVerifiedAdmin) {
+      setAccessKeys([]);
+      return;
+    }
+    const unsubscribe = subscribeAdminAccessKeys(
+      (items) => {
+        setAccessKeys(items);
+      },
+      (err) => {
+        console.error('Failed to sync admin access keys:', err);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, isVerifiedAdmin]);
 
   // Subscribe in real time to shared global Fake Delete state across all browsers & URLs
   useEffect(() => {
@@ -353,70 +373,113 @@ export default function App() {
     }, 4500);
   };
 
-  const handleUnlockWithKey = (rawKey: string): { ok: boolean; error?: string } => {
+  const handleConnectCloudSync = async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const signedInUser = auth.currentUser ?? (await signInWithGoogle());
+      setFirebaseUser(signedInUser);
+      if (signedInUser.email !== ADMIN_EMAIL || !signedInUser.emailVerified) {
+        return {
+          ok: false,
+          error: 'Only the authorized admin Google account can sync keys to the cloud.',
+        };
+      }
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not connect Google Cloud Sync.'),
+      };
+    }
+  };
+
+  const handleUnlockWithKey = async (
+    rawKey: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     const clean = rawKey.trim();
     if (!clean) {
       return { ok: false, error: 'Please enter an access key.' };
     }
-    const match = accessKeys.find((k) => k.key === clean);
-    if (!match) {
-      return { ok: false, error: 'Invalid access key. Try again or create one in Admin Panel.' };
+    try {
+      const res = await verifyAccessKeyInCloud(clean);
+      if (!res.ok || !res.item) {
+        return {
+          ok: false,
+          error: res.error || 'Invalid access key. Try again or create one in Admin Panel.',
+        };
+      }
+      setLockNotice(null);
+      setUnlockedAccessKey(res.item);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not verify access key right now.'),
+      };
     }
-    if (match.expiresAt !== null && match.expiresAt <= Date.now()) {
-      return { ok: false, error: 'This key has expired. Create a new key in Admin Panel.' };
-    }
-    setLockNotice(null);
-    setActiveKeyId(match.id);
-    return { ok: true };
   };
 
-  const handleCreateKey = (
+  const handleCreateKey = async (
     keyValue: string,
     durationMs: number | null,
     durationLabel: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     const clean = keyValue.trim();
     if (!clean) {
       return { ok: false, error: 'Key name cannot be empty.' };
     }
-    if (accessKeys.some((k) => k.key.toLowerCase() === clean.toLowerCase())) {
-      return { ok: false, error: `Key "${clean}" already exists.` };
-    }
-    const now = Date.now();
-    const created: AccessKeyItem = {
-      id: `key-${now}-${Math.random().toString(36).slice(2, 6)}`,
-      key: clean,
-      durationLabel,
-      durationMs,
-      createdAt: now,
-      expiresAt: durationMs === null ? null : now + durationMs,
-    };
-    setAccessKeys((prev) => [created, ...prev]);
-    return { ok: true };
-  };
-
-  const handleDeleteKey = (id: string) => {
-    setAccessKeys((prev) => prev.filter((k) => k.id !== id));
-    if (activeKeyId === id) {
-      setActiveKeyId(null);
-      setAdminPanelOpen(false);
-      setSendRobuxOpen(false);
-      setLockNotice('Your active access key was deleted.');
-    }
-  };
-
-  const handleExtendActiveKey = () => {
-    if (!activeKeyId) return;
-    setAccessKeys((prev) =>
-      prev.map((k) => {
-        if (k.id !== activeKeyId) return k;
-        const base = k.expiresAt !== null ? Math.max(Date.now(), k.expiresAt) : Date.now();
+    try {
+      if (!auth.currentUser) {
+        const signedInUser = await signInWithGoogle();
+        setFirebaseUser(signedInUser);
+      }
+      if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
         return {
-          ...k,
-          expiresAt: base + 24 * 3600 * 1000,
+          ok: false,
+          error: 'Only the authorized admin Google account can create shared keys.',
         };
-      })
-    );
+      }
+      const created = await createAccessKeyInCloud(clean, durationMs, durationLabel);
+      setAccessKeys((prev) => [created, ...prev.filter((k) => k.id !== created.id)]);
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('already exists')) {
+        return { ok: false, error: msg };
+      }
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not save access key to cloud.'),
+      };
+    }
+  };
+
+  const handleDeleteKey = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      if (!auth.currentUser) {
+        const signedInUser = await signInWithGoogle();
+        setFirebaseUser(signedInUser);
+      }
+      if (auth.currentUser?.email !== ADMIN_EMAIL || !auth.currentUser?.emailVerified) {
+        return {
+          ok: false,
+          error: 'Only the authorized admin Google account can delete keys.',
+        };
+      }
+      await deleteAccessKeyFromCloud(id);
+      setAccessKeys((prev) => prev.filter((k) => k.id !== id));
+      if (unlockedAccessKey?.id === id) {
+        setUnlockedAccessKey(null);
+        setAdminPanelOpen(false);
+        setSendRobuxOpen(false);
+        setLockNotice('Your active access key was deleted.');
+      }
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatFirebaseErrorMessage(err, 'Could not delete access key.'),
+      };
+    }
   };
 
   const maxOffset = Math.max(0, MEMBERSHIP_PLANS.length - 3);
@@ -637,6 +700,7 @@ export default function App() {
   const appShell = (
     <div
       data-page-bg={isDark ? 'white' : pageBgTheme}
+      data-ui-mode={uiDesignMode}
       className={`${
         deviceMode === 'pc' ? 'min-h-screen w-full' : 'w-full h-full relative transform-gpu'
       } flex flex-col overflow-hidden transition-colors ${
@@ -651,6 +715,7 @@ export default function App() {
         lockNotice={lockNotice}
         fakeDeleted={fakeDeleted}
         firebaseEmail={firebaseUser?.email ?? null}
+        onConnectCloudSync={handleConnectCloudSync}
         onToggleFakeDelete={handleToggleFakeDelete}
         onUnlockWithKey={handleUnlockWithKey}
         onCreateKey={handleCreateKey}
@@ -725,6 +790,7 @@ export default function App() {
         mobileSidebarOpen={mobileSidebarOpen}
         onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
         deviceMode={deviceMode}
+        uiDesignMode={uiDesignMode}
         onSearchCategory={(category: SearchCategory, q: string) => {
           setTransactionsViewOpen(false);
           setMobileSidebarOpen(false);
@@ -770,6 +836,7 @@ export default function App() {
             setActiveTopTab(tab);
           }}
           deviceMode={deviceMode}
+          uiDesignMode={uiDesignMode}
         />
 
         <main
@@ -784,10 +851,14 @@ export default function App() {
                 deviceMode === 'mobile'
                   ? ''
                   : 'sm:m-0 sm:w-auto sm:absolute sm:top-4 sm:right-3'
-              } items-center gap-3.5 rounded-[28px] py-2 pl-4 pr-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-colors ${
-                isDark
-                  ? 'bg-[#171B24] border border-[#262B38]'
-                  : 'bg-[var(--rblx-soft-card-bg)] border border-[var(--rblx-card-border)]'
+              } items-center gap-3.5 py-2 pl-4 pr-2.5 transition-all ${
+                uiDesignMode === 'mali'
+                  ? isDark
+                    ? 'rblx-mali-card-dark !rounded-full bg-[#171C26]/95 backdrop-blur-md border border-[#2B3548]'
+                    : 'rblx-mali-card !rounded-full bg-white/95 backdrop-blur-md border border-[#e3e5eb]'
+                  : isDark
+                    ? 'rounded-[28px] shadow-[0_2px_10px_rgba(0,0,0,0.06)] bg-[#171B24] border border-[#262B38]'
+                    : 'rounded-[28px] shadow-[0_2px_10px_rgba(0,0,0,0.06)] bg-[var(--rblx-soft-card-bg)] border border-[var(--rblx-card-border)]'
               } ${tourStep === 3 ? 'z-[50]' : 'z-20'}`}
             >
               <div className={`inline-flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-[#202225]'}`}>
@@ -814,7 +885,9 @@ export default function App() {
                   setSendRobuxRecipient(null);
                   setSendRobuxOpen(true);
                 }}
-                className={`text-[12.5px] font-semibold px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`text-[12.5px] font-semibold px-3 py-1.5 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  uiDesignMode === 'mali' ? 'rblx-mali-btn px-3.5' : 'rounded-[14px]'
+                } ${
                   isDark
                     ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
                     : 'bg-[#dcdde3] hover:bg-[#cfd1d9] active:bg-[#c3c6cf] text-[#232527]'
@@ -952,6 +1025,7 @@ export default function App() {
               colorTheme={colorTheme}
               giftButtonColor={giftButtonColor}
               featuredBundle={featuredBundle}
+              uiDesignMode={uiDesignMode}
               onBuyItem={(item) => {
                 if (robuxBalance < item.price) return false;
                 setRobuxBalance((prev) => prev - item.price);
@@ -1085,6 +1159,7 @@ export default function App() {
                           isActive={activePlanId === plan.id}
                           hasAnyActivePlan={activePlanId !== null}
                           colorTheme={colorTheme}
+                          uiDesignMode={uiDesignMode}
                           onSelect={(p) => setCheckoutPlan(p)}
                         />
                       ))}
@@ -1124,7 +1199,9 @@ export default function App() {
                     type="button"
                     onClick={() => setInfoModalMode('adopt-me')}
                     aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
-                    className={`relative rounded-t-[12px] rounded-b-none border border-b-0 overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff] ${
+                    className={`relative rounded-b-none border border-b-0 overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff] ${
+                      uiDesignMode === 'mali' ? 'rounded-t-[22px]' : 'rounded-t-[12px]'
+                    } ${
                       isDark ? 'border-[#262B38]' : 'border-[var(--rblx-card-border)]'
                     }`}
                   >
@@ -1141,6 +1218,7 @@ export default function App() {
                 <RobuxPackagesAndFaq
                   colorTheme={colorTheme}
                   forceMobile={deviceMode === 'mobile'}
+                  uiDesignMode={uiDesignMode}
                   onSelectPackage={(pkg) => setSelectedPackage(pkg)}
                 />
               </div>
@@ -1362,11 +1440,13 @@ export default function App() {
           setDeviceMode(mode);
           setMobileSidebarOpen(false);
         }}
+        uiDesignMode={uiDesignMode}
+        onChangeUiDesignMode={(mode) => setUiDesignMode(mode)}
         accessKeys={accessKeys}
         activeAccessKey={activeAccessKey}
         onLockWebsite={() => {
           setAdminPanelOpen(false);
-          setActiveKeyId(null);
+          setUnlockedAccessKey(null);
           setLockNotice(null);
         }}
         onShowToast={showToast}

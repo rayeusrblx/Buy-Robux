@@ -40,6 +40,43 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidAccessKey(data) {
+      return data.keys().hasAll([
+        'key',
+        'durationLabel',
+        'durationMs',
+        'createdAtMs',
+        'expiresAtMs',
+        'createdBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'key',
+        'durationLabel',
+        'durationMs',
+        'createdAtMs',
+        'expiresAtMs',
+        'createdBy',
+        'updatedAt'
+      ]) &&
+      data.key is string &&
+      data.key.size() >= 1 &&
+      data.key.size() <= 128 &&
+      data.durationLabel is string &&
+      data.durationLabel.size() >= 1 &&
+      data.durationLabel.size() <= 64 &&
+      data.durationMs is int &&
+      data.durationMs >= 0 &&
+      data.createdAtMs is int &&
+      data.createdAtMs > 0 &&
+      data.expiresAtMs is int &&
+      data.expiresAtMs >= 0 &&
+      data.createdBy is string &&
+      data.createdBy.size() >= 1 &&
+      data.createdBy.size() <= 128 &&
+      data.updatedAt is timestamp;
+    }
+
     // Global maintenance status document (non-PII): readable by any visitor, controlled writes
     match /site_status/{statusId} {
       allow get: if isValidId(statusId) && statusId == 'global';
@@ -61,6 +98,35 @@ service cloud.firestore {
           (existing().fakeDeleted == true && incoming().fakeDeleted == false)
         );
       allow delete: if false;
+    }
+
+    // Access keys: single-doc lookup by hashed key ID for exact key validation; admin manages keys
+    match /access_keys/{keyId} {
+      allow get: if isValidId(keyId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(keyId) &&
+        isValidAccessKey(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(keyId) &&
+        isValidAccessKey(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAtMs == existing().createdAtMs &&
+        incoming().key == existing().key &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'durationLabel',
+          'durationMs',
+          'expiresAtMs',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() &&
+        isValidId(keyId) &&
+        isAdmin();
     }
 
     // Private admin records: never writable or listable from client

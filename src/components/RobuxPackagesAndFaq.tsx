@@ -6,6 +6,7 @@ import {
   RobuxPackage,
   STANDARD_ROBUX_PACKAGES,
 } from '../data/plans';
+import { UiDesignMode } from '../data/themes';
 
 function RobuxRowIcon({
   muted = false,
@@ -32,28 +33,48 @@ function PackageListBox({
   isDark,
   attachedTop = false,
   forceMobile = false,
+  isMali = false,
 }: {
   packages: RobuxPackage[];
   onSelectPackage: (pkg: RobuxPackage) => void;
   isDark: boolean;
   attachedTop?: boolean;
   forceMobile?: boolean;
+  isMali?: boolean;
 }) {
   return (
     <div
-      className={`border ${forceMobile ? 'px-4 py-[14px]' : 'px-4 sm:px-6 py-[18px]'} transition-colors ${
-        attachedTop ? 'rounded-b-[12px] rounded-t-none border-t-0' : 'rounded-[12px]'
+      className={`border ${forceMobile ? 'px-4 py-[14px]' : 'px-4 sm:px-6 py-[18px]'} transition-all ${
+        isMali
+          ? attachedTop
+            ? 'rounded-b-[22px] rounded-t-none border-t-0 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.14)]'
+            : isDark
+              ? 'rblx-mali-card-dark'
+              : 'rblx-mali-card'
+          : attachedTop
+            ? 'rounded-b-[12px] rounded-t-none border-t-0'
+            : 'rounded-[12px]'
       } ${
-        isDark
-          ? 'bg-[#171B24] border-[#262B38]'
-          : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
+        isMali
+          ? isDark
+            ? 'bg-[#171C26] border-[#2B3548]'
+            : 'bg-white border-[#dce6e0]'
+          : isDark
+            ? 'bg-[#171B24] border-[#262B38]'
+            : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
       }`}
     >
       <div className="space-y-[18px]">
         {packages.map((pkg) => (
           <div
             key={pkg.id}
-            className={`flex ${forceMobile ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'} items-center justify-between gap-3 min-h-[41px]`}
+            className={`flex ${forceMobile ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'} items-center justify-between gap-3 min-h-[41px] ${
+              isMali
+                ? isDark
+                  ? 'rounded-[14px] px-2 py-1 -mx-2 hover:bg-[#1E2534]/70 transition-colors'
+                  : 'rounded-[14px] px-2 py-1 -mx-2 hover:bg-[#f4f9f7] transition-colors'
+                : ''
+            }`}
           >
             {/* Left cluster: Main Robux amount + Strikethrough original + "+ X more" pill */}
             <div className={`flex items-center ${forceMobile ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'} gap-3 min-w-0`}>
@@ -84,7 +105,13 @@ function PackageListBox({
               {/* "+ X more" pill */}
               <span
                 className={`inline-flex items-center text-[11.5px] font-semibold px-3 py-1 rounded-full whitespace-nowrap ${
-                  isDark ? 'bg-[#222836] text-[#D1D5DB]' : 'bg-[var(--rblx-pill-bg)] text-[#232527]'
+                  isMali
+                    ? isDark
+                      ? 'bg-[#10B981]/18 text-[#34D399]'
+                      : 'bg-[#e6f7f0] text-[#047857]'
+                    : isDark
+                      ? 'bg-[#222836] text-[#D1D5DB]'
+                      : 'bg-[var(--rblx-pill-bg)] text-[#232527]'
                 }`}
               >
                 {pkg.bonusText}
@@ -95,10 +122,12 @@ function PackageListBox({
             <button
               type="button"
               onClick={() => onSelectPackage(pkg)}
-              className={`${forceMobile ? 'w-full' : 'w-full sm:w-[200px]'} h-[41px] rounded-[8px] text-[13.5px] font-bold transition-colors cursor-pointer shrink-0 tabular-nums ${
-                isDark
-                  ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
-                  : 'bg-[#e3e4e9] hover:bg-[#d6d8df] active:bg-[#cacdd6] text-[#202225]'
+              className={`${forceMobile ? 'w-full' : 'w-full sm:w-[200px]'} h-[41px] text-[13.5px] font-bold transition-all cursor-pointer shrink-0 tabular-nums ${
+                isMali
+                  ? 'rblx-mali-btn-primary'
+                  : isDark
+                    ? 'rounded-[8px] bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
+                    : 'rounded-[8px] bg-[#e3e4e9] hover:bg-[#d6d8df] active:bg-[#cacdd6] text-[#202225]'
               }`}
             >
               {pkg.price}
@@ -114,13 +143,16 @@ export function RobuxPackagesAndFaq({
   onSelectPackage,
   colorTheme = 'light',
   forceMobile = false,
+  uiDesignMode = 'normal',
 }: {
   onSelectPackage: (pkg: RobuxPackage) => void;
   colorTheme?: 'light' | 'dark';
   forceMobile?: boolean;
+  uiDesignMode?: UiDesignMode;
 }) {
   const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({});
   const isDark = colorTheme === 'dark';
+  const isMali = uiDesignMode === 'mali';
 
   const toggleFaq = (id: string) => {
     setOpenFaqIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -136,6 +168,7 @@ export function RobuxPackagesAndFaq({
           isDark={isDark}
           attachedTop
           forceMobile={forceMobile}
+          isMali={isMali}
         />
       </section>
 
@@ -154,6 +187,7 @@ export function RobuxPackagesAndFaq({
           onSelectPackage={onSelectPackage}
           isDark={isDark}
           forceMobile={forceMobile}
+          isMali={isMali}
         />
       </section>
 
@@ -174,10 +208,14 @@ export function RobuxPackagesAndFaq({
             return (
               <div
                 key={item.id}
-                className={`border rounded-[12px] overflow-hidden transition-colors ${
-                  isDark
-                    ? 'bg-[#171B24] border-[#262B38]'
-                    : 'bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
+                className={`border overflow-hidden transition-all ${
+                  isMali
+                    ? isDark
+                      ? 'rblx-mali-card-dark bg-[#171C26] border-[#2B3548]'
+                      : 'rblx-mali-card bg-white border-[#dce6e0]'
+                    : isDark
+                      ? 'rounded-[12px] bg-[#171B24] border-[#262B38]'
+                      : 'rounded-[12px] bg-[var(--rblx-card-bg)] border-[var(--rblx-card-border)]'
                 }`}
               >
                 <button

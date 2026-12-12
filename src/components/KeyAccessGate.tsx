@@ -97,14 +97,15 @@ interface KeyAccessGateProps {
   lockNotice?: string | null;
   fakeDeleted: boolean;
   firebaseEmail: string | null;
+  onConnectCloudSync?: () => Promise<{ ok: boolean; error?: string }>;
   onToggleFakeDelete: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
-  onUnlockWithKey: (rawKey: string) => { ok: boolean; error?: string };
+  onUnlockWithKey: (rawKey: string) => Promise<{ ok: boolean; error?: string }>;
   onCreateKey: (
     keyValue: string,
     durationMs: number | null,
     durationLabel: string
-  ) => { ok: boolean; error?: string };
-  onDeleteKey: (id: string) => void;
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteKey: (id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const ADMIN_PANEL_PASSWORD = '0408';
@@ -116,6 +117,7 @@ export function KeyAccessGate({
   lockNotice = null,
   fakeDeleted,
   firebaseEmail,
+  onConnectCloudSync,
   onToggleFakeDelete,
   onUnlockWithKey,
   onCreateKey,
@@ -124,6 +126,7 @@ export function KeyAccessGate({
   const [view, setView] = useState<'gate' | 'admin-password' | 'admin'>('gate');
   const [keyInput, setKeyInput] = useState('');
   const [gateError, setGateError] = useState<string | null>(null);
+  const [unlockBusy, setUnlockBusy] = useState(false);
   const [adminPwdInput, setAdminPwdInput] = useState('');
   const [adminPwdError, setAdminPwdError] = useState<string | null>(null);
   const [showAdminPwd, setShowAdminPwd] = useState(false);
@@ -134,6 +137,9 @@ export function KeyAccessGate({
   const [durationPreset, setDurationPreset] = useState<DurationPresetId>('24h');
   const [customAmount, setCustomAmount] = useState('12');
   const [customUnit, setCustomUnit] = useState<CustomDurationUnit>('hours');
+  const [createBusy, setCreateBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [cloudConnectBusy, setCloudConnectBusy] = useState(false);
   const [adminMessage, setAdminMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -147,6 +153,7 @@ export function KeyAccessGate({
     if (!open) return;
     setView('gate');
     setGateError(lockNotice || null);
+    setUnlockBusy(false);
     setAdminPwdInput('');
     setAdminPwdError(null);
     setShowAdminPwd(false);
@@ -159,17 +166,27 @@ export function KeyAccessGate({
     return () => window.clearInterval(id);
   }, [open]);
 
-  const handleConfirmSubmit = (e: React.FormEvent) => {
+  const handleConfirmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onUnlockWithKey(keyInput);
-    if (!res.ok) {
-      playTourSound('tap');
-      setGateError(res.error || 'Invalid access key.');
-      return;
-    }
-    playTourSound('finish');
+    if (unlockBusy) return;
     setGateError(null);
-    setKeyInput('');
+    setUnlockBusy(true);
+    try {
+      const res = await onUnlockWithKey(keyInput);
+      if (!res.ok) {
+        playTourSound('tap');
+        setGateError(res.error || 'Invalid access key.');
+        return;
+      }
+      playTourSound('finish');
+      setGateError(null);
+      setKeyInput('');
+    } catch {
+      playTourSound('tap');
+      setGateError('Unable to check access key right now. Please try again.');
+    } finally {
+      setUnlockBusy(false);
+    }
   };
 
   const handleAdminPasswordSubmit = (e: React.FormEvent) => {
@@ -187,8 +204,9 @@ export function KeyAccessGate({
     setView('admin');
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createBusy) return;
     const trimmed = newKeyInput.trim();
     if (!trimmed) {
       setAdminMessage({ type: 'err', text: 'Enter a key name or click Random.' });
@@ -199,17 +217,59 @@ export function KeyAccessGate({
       setAdminMessage({ type: 'err', text: 'Enter a valid positive duration.' });
       return;
     }
-    const res = onCreateKey(trimmed, dur.durationMs, dur.durationLabel);
-    if (!res.ok) {
-      setAdminMessage({ type: 'err', text: res.error || 'Could not create key.' });
-      return;
+    setCreateBusy(true);
+    setAdminMessage(null);
+    try {
+      const res = await onCreateKey(trimmed, dur.durationMs, dur.durationLabel);
+      if (!res.ok) {
+        setAdminMessage({ type: 'err', text: res.error || 'Could not create key.' });
+        return;
+      }
+      playTourSound('next');
+      setNewKeyInput('');
+      setAdminMessage({
+        type: 'ok',
+        text: `Created key "${trimmed}" (${dur.durationLabel}) and synced to all devices.`,
+      });
+    } catch {
+      setAdminMessage({ type: 'err', text: 'Could not save key to cloud. Try again.' });
+    } finally {
+      setCreateBusy(false);
     }
-    playTourSound('next');
-    setNewKeyInput('');
-    setAdminMessage({
-      type: 'ok',
-      text: `Created key "${trimmed}" (${dur.durationLabel}).`,
-    });
+  };
+
+  const handleDeleteClick = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    setAdminMessage(null);
+    try {
+      const res = await onDeleteKey(id);
+      if (!res.ok) {
+        setAdminMessage({ type: 'err', text: res.error || 'Could not delete key.' });
+        return;
+      }
+      playTourSound('tap');
+    } catch {
+      setAdminMessage({ type: 'err', text: 'Could not delete key from cloud.' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleConnectCloudClick = async () => {
+    if (!onConnectCloudSync || cloudConnectBusy) return;
+    setCloudConnectBusy(true);
+    setAdminMessage(null);
+    try {
+      const res = await onConnectCloudSync();
+      if (!res.ok) {
+        setAdminMessage({ type: 'err', text: res.error || 'Could not connect Google Cloud Sync.' });
+        return;
+      }
+      playTourSound('next');
+    } finally {
+      setCloudConnectBusy(false);
+    }
   };
 
   const handleTriggerFakeDelete = async () => {
@@ -348,9 +408,10 @@ export function KeyAccessGate({
                     <div className="space-y-2.5 pt-1">
                       <button
                         type="submit"
-                        className="w-full h-[44px] rounded-[11px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold transition-colors cursor-pointer shadow-[0_4px_14px_rgba(37,88,255,0.28)]"
+                        disabled={unlockBusy}
+                        className="w-full h-[44px] rounded-[11px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] disabled:opacity-60 text-white text-[14.5px] font-bold transition-colors cursor-pointer shadow-[0_4px_14px_rgba(37,88,255,0.28)]"
                       >
-                        Confirm Key
+                        {unlockBusy ? 'Checking Key...' : 'Confirm Key'}
                       </button>
 
                       <button
@@ -546,9 +607,41 @@ export function KeyAccessGate({
 
                   {/* Admin Body */}
                   <div className="p-6 space-y-5 overflow-y-auto">
+                    {!firebaseEmail && (
+                      <div
+                        className={`rounded-[12px] border p-3.5 flex items-center justify-between gap-3 flex-wrap ${
+                          isDark
+                            ? 'bg-[#141A29] border-[#293552]'
+                            : 'bg-[#f4f7ff] border-[#dce4ff]'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12.5px] font-bold">Cross-Device Cloud Key Sync</div>
+                          <div
+                            className={`text-[11.5px] mt-0.5 ${
+                              isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                            }`}
+                          >
+                            Sign in with your Google admin account so created keys work on mobile and
+                            other browsers.
+                          </div>
+                        </div>
+                        {onConnectCloudSync && (
+                          <button
+                            type="button"
+                            disabled={cloudConnectBusy}
+                            onClick={() => void handleConnectCloudClick()}
+                            className="px-3.5 h-[34px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[12px] font-bold transition-colors cursor-pointer shrink-0"
+                          >
+                            {cloudConnectBusy ? 'Connecting...' : 'Sign In to Sync'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {/* Create New Key Section */}
                     <form
-                      onSubmit={handleCreateSubmit}
+                      onSubmit={(e) => void handleCreateSubmit(e)}
                       className={`rounded-[14px] border p-4 space-y-3.5 ${
                         isDark
                           ? 'bg-[#11141B] border-[#242936]'
@@ -674,10 +767,11 @@ export function KeyAccessGate({
 
                       <button
                         type="submit"
-                        className="w-full h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[13.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                        disabled={createBusy}
+                        className="w-full h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] disabled:opacity-60 text-white text-[13.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                       >
                         <Plus className="w-4 h-4" />
-                        <span>Create Key</span>
+                        <span>{createBusy ? 'Saving to Cloud...' : 'Create Key'}</span>
                       </button>
                     </form>
 
@@ -787,12 +881,10 @@ export function KeyAccessGate({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      onDeleteKey(item.id);
-                                      playTourSound('tap');
-                                    }}
+                                    disabled={deletingId === item.id}
+                                    onClick={() => void handleDeleteClick(item.id)}
                                     aria-label={`Delete ${item.key}`}
-                                    className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
+                                    className={`p-1.5 rounded-[8px] transition-colors cursor-pointer disabled:opacity-50 ${
                                       isDark
                                         ? 'text-[#F87171] hover:bg-[#2E1F25]'
                                         : 'text-[#dc2626] hover:bg-[#fef2f2]'

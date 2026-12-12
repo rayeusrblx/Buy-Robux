@@ -1,5 +1,6 @@
 import React from 'react';
 import { MembershipPlan, PlanFeature } from '../data/plans';
+import { UiDesignMode } from '../data/themes';
 
 const FEATURE_ICON_MAP: Record<PlanFeature['icon'], string> = {
   tag: '/assets/ui/card-tag.png',
@@ -16,6 +17,7 @@ interface MembershipCardProps {
   hasAnyActivePlan?: boolean;
   onSelect: (plan: MembershipPlan) => void;
   colorTheme?: 'light' | 'dark';
+  uiDesignMode?: UiDesignMode;
 }
 
 export function MembershipCard({
@@ -24,16 +26,23 @@ export function MembershipCard({
   hasAnyActivePlan = false,
   onSelect,
   colorTheme = 'light',
+  uiDesignMode = 'normal',
 }: MembershipCardProps) {
   const isThreeFeatures = plan.features.length <= 3;
   const isDark = colorTheme === 'dark';
+  const isMali = uiDesignMode === 'mali';
+  const isPrimaryAction = isActive || (!hasAnyActivePlan && plan.buttonVariant === 'primary');
 
   return (
     <div
-      className={`border rounded-[10px] p-4 flex flex-col justify-between min-h-[276px] transition-colors ${
-        isDark
-          ? 'bg-[#171B24] border-[#262B38]'
-          : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
+      className={`border flex flex-col justify-between min-h-[276px] transition-all ${
+        isMali
+          ? isDark
+            ? 'rblx-mali-card-dark p-5 bg-[#171C26] border-[#2B3548] hover:-translate-y-0.5'
+            : 'rblx-mali-card p-5 bg-white border-[#dce6e0] hover:-translate-y-0.5'
+          : isDark
+            ? 'rounded-[10px] p-4 bg-[#171B24] border-[#262B38]'
+            : 'rounded-[10px] p-4 bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
       }`}
     >
       {/* Header row: Plan name & price */}
@@ -74,14 +83,26 @@ export function MembershipCard({
               isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'
             }`}
           >
-            <img
-              src={FEATURE_ICON_MAP[feature.icon]}
-              alt=""
-              className={`w-[20px] h-[20px] object-contain shrink-0 mt-[0px] select-none ${
-                isDark ? 'invert brightness-200' : ''
-              }`}
-              draggable={false}
-            />
+            <span
+              className={
+                isMali
+                  ? `w-[28px] h-[28px] rounded-[9px] flex items-center justify-center shrink-0 -mt-[3px] ${
+                      isDark ? 'bg-[#222A3A]' : 'bg-[#eef6f2]'
+                    }`
+                  : 'inline-flex shrink-0'
+              }
+            >
+              <img
+                src={FEATURE_ICON_MAP[feature.icon]}
+                alt=""
+                className={`${
+                  isMali ? 'w-[17px] h-[17px]' : 'w-[20px] h-[20px]'
+                } object-contain shrink-0 mt-[0px] select-none ${
+                  isDark ? 'invert brightness-200' : ''
+                }`}
+                draggable={false}
+              />
+            </span>
             <span>{feature.text}</span>
           </li>
         ))}
@@ -91,12 +112,20 @@ export function MembershipCard({
       <button
         type="button"
         onClick={() => onSelect(plan)}
-        className={`w-full h-[38px] rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-          isActive || (!hasAnyActivePlan && plan.buttonVariant === 'primary')
-            ? 'bg-[#3a65ff] hover:bg-[#2c54e6] text-white'
-            : isDark
-              ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
-              : 'bg-[#dcdde3] hover:bg-[#cfd1d9] text-[#202225]'
+        className={`w-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+          isMali ? 'h-[41px] text-[13px]' : 'h-[38px] rounded-[8px] text-[13px]'
+        } ${
+          isMali
+            ? isPrimaryAction
+              ? 'rblx-mali-btn-primary'
+              : isDark
+                ? 'rblx-mali-btn bg-[#252D3D] hover:bg-[#2F384C] text-[#F3F4F6]'
+                : 'rblx-mali-btn bg-[#eef2f5] hover:bg-[#e3e9ef] text-[#202225]'
+            : isPrimaryAction
+              ? 'bg-[#3a65ff] hover:bg-[#2c54e6] text-white'
+              : isDark
+                ? 'bg-[#262C3A] hover:bg-[#323A4D] text-[#F3F4F6]'
+                : 'bg-[#dcdde3] hover:bg-[#cfd1d9] text-[#202225]'
         }`}
       >
         {isActive ? 'Subscribed' : plan.buttonLabel}

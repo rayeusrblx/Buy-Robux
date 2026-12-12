@@ -40,7 +40,7 @@ function ModalBackdrop({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-            className={`rounded-[14px] border shadow-2xl w-full max-w-[440px] overflow-hidden ${
+            className={`rblx-mali-modal rounded-[14px] border shadow-2xl w-full max-w-[440px] overflow-hidden ${
               isDark
                 ? 'bg-[#171B24] border-[#2A3142] text-[#F3F4F6]'
                 : 'bg-white border-[#E5E7EB] text-[#202225]'
@@ -1273,7 +1273,7 @@ export function ChatDrawer({
     >
       {/* Collapsed / Header Bar */}
       <div
-        className={`border border-b-0 rounded-t-[8px] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] ${
+        className={`rblx-mali-modal border border-b-0 rounded-t-[8px] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] ${
           isDark
             ? 'bg-[#171B24] border-[#2A3142]'
             : 'bg-[#f7f7f8] border-[#e2e3e8]'

@@ -25,6 +25,17 @@ import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAnd
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { FakeDeleteScreen } from './components/FakeDeleteScreen';
+import {
+  claimCloudAdminPasscode,
+  createAccessKeyInCloud,
+  deleteAccessKeyFromCloud,
+  setGlobalFakeDeleted,
+  subscribeAdminAccessKeys,
+  subscribeSingleAccessKey,
+  subscribeSiteStatus,
+  verifyAccessKeyInCloud,
+  verifyCloudAdminPasscode,
+} from './firebase';
 import { MarketplaceItem, MarketplaceView } from './components/MarketplaceView';
 import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
@@ -143,17 +154,17 @@ export default function App() {
   const unlockIntroVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const prevWebsiteUnlockedRef = React.useRef<boolean>(false);
 
-  // Website Access Key Gate state (synced globally via backend / Worker KV)
+  // Website Access Key Gate state (synced globally via Firebase Firestore)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
   const [unlockedAccessKey, setUnlockedAccessKey] = useState<AccessKeyItem | null>(null);
+  const [unlockedKeySource, setUnlockedKeySource] = useState<'cloud' | 'local'>('cloud');
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
-  // Global Fake Delete maintenance mode & in-memory admin session state
+  // Global Fake Delete maintenance mode & passcode-derived admin session state
   const [fakeDeleted, setFakeDeleted] = useState<boolean>(false);
   const [siteStatusChecked, setSiteStatusChecked] = useState<boolean>(false);
-  const [adminAuthConfigured, setAdminAuthConfigured] = useState<boolean>(true);
-  const [storagePersistent, setStoragePersistent] = useState<boolean>(true);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminAuthConfigured, setAdminAuthConfigured] = useState<boolean>(false);
+  const [adminKeyId, setAdminKeyId] = useState<string | null>(null);
 
   const activeAccessKey =
     (unlockedAccessKey
@@ -278,13 +289,38 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [unlockedAccessKey]);
 
-  // Periodically check active key validity on the server (detects remote deletion/revocation)
+  // Listen to active key validity in real time (detects remote deletion/revocation)
   useEffect(() => {
     if (!unlockedAccessKey) return;
-    let cancelled = false;
     const keyId = unlockedAccessKey.id;
 
-    const checkRemoteKey = async () => {
+    if (unlockedKeySource === 'cloud') {
+      const unsubscribe = subscribeSingleAccessKey(
+        keyId,
+        (item) => {
+          if (!item) {
+            setUnlockedAccessKey(null);
+            setAdminPanelOpen(false);
+            setSendRobuxOpen(false);
+            setLockNotice('Your active access key was deleted.');
+            return;
+          }
+          if (item.expiresAt !== null && item.expiresAt <= Date.now()) {
+            setUnlockedAccessKey(null);
+            setAdminPanelOpen(false);
+            setSendRobuxOpen(false);
+            setLockNotice('Your access key has expired. Enter or create a new key.');
+          }
+        },
+        () => {
+          // Ignore transient listener errors while unlocked
+        }
+      );
+      return unsubscribe;
+    }
+
+    let cancelled = false;
+    const checkLocalKey = async () => {
       try {
         const resp = await fetch(`/api/keys/status/${encodeURIComponent(keyId)}`, {
           cache: 'no-store',
@@ -306,218 +342,150 @@ export default function App() {
           );
         }
       } catch {
-        // Ignore transient network errors during background key verification
+        // Ignore transient network errors
       }
     };
 
-    const intervalId = window.setInterval(() => void checkRemoteKey(), 15000);
-    const onFocus = () => void checkRemoteKey();
+    const intervalId = window.setInterval(() => void checkLocalKey(), 15000);
+    const onFocus = () => void checkLocalKey();
     window.addEventListener('focus', onFocus);
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
       window.removeEventListener('focus', onFocus);
     };
-  }, [unlockedAccessKey?.id]);
+  }, [unlockedAccessKey?.id, unlockedKeySource]);
 
-  // Poll global maintenance status & auth configuration across devices
+  // Subscribe to global maintenance & admin vault status via Firestore
   useEffect(() => {
     let cancelled = false;
-    const fetchSiteStatus = async () => {
-      try {
-        const resp = await fetch('/api/site-status', { cache: 'no-store' });
-        if (!resp.ok) {
-          if (!cancelled) setSiteStatusChecked(true);
-          return;
-        }
-        const data = (await resp.json()) as {
-          fakeDeleted?: boolean;
-          authConfigured?: boolean;
-          persistent?: boolean;
-        };
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setSiteStatusChecked(true);
+    }, 2500);
+
+    const unsubscribe = subscribeSiteStatus(
+      (status) => {
         if (cancelled) return;
-        setFakeDeleted(Boolean(data.fakeDeleted));
-        if (typeof data.authConfigured === 'boolean') {
-          setAdminAuthConfigured(data.authConfigured);
-        }
-        if (typeof data.persistent === 'boolean') {
-          setStoragePersistent(data.persistent);
-        }
+        setFakeDeleted(status.fakeDeleted);
+        setAdminAuthConfigured(status.authConfigured);
         setSiteStatusChecked(true);
-      } catch {
+        window.clearTimeout(fallbackTimer);
+      },
+      () => {
         if (!cancelled) setSiteStatusChecked(true);
       }
-    };
+    );
 
-    void fetchSiteStatus();
-    const intervalId = window.setInterval(() => void fetchSiteStatus(), 5000);
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        void fetchSiteStatus();
-      }
-    };
-    window.addEventListener('focus', onVisibilityOrFocus);
-    document.addEventListener('visibilitychange', onVisibilityOrFocus);
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', onVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.clearTimeout(fallbackTimer);
+      unsubscribe();
     };
   }, []);
 
-  // Load admin access keys when authenticated in memory
+  // Stream admin access keys live from Firestore when authenticated with admin passcode
   useEffect(() => {
-    if (!adminToken) {
+    if (!adminKeyId) {
       setAccessKeys([]);
       return;
     }
-    let cancelled = false;
 
-    const loadAdminKeys = async () => {
-      try {
-        const resp = await fetch('/api/keys', {
-          cache: 'no-store',
-          headers: { Authorization: `Bearer ${adminToken}` },
-        });
-        if (resp.status === 401) {
-          if (!cancelled) {
-            setAdminToken(null);
-            setAccessKeys([]);
-          }
-          return;
-        }
-        if (!resp.ok) return;
-        const data = (await resp.json()) as {
-          items?: AccessKeyItem[];
-          persistent?: boolean;
-        };
-        if (cancelled) return;
-        if (Array.isArray(data.items)) {
-          setAccessKeys(data.items);
-        }
-        if (typeof data.persistent === 'boolean') {
-          setStoragePersistent(data.persistent);
-        }
-      } catch {
-        // Ignore transient fetch errors
+    const unsubscribe = subscribeAdminAccessKeys(
+      adminKeyId,
+      (items) => {
+        setAccessKeys(items);
+      },
+      () => {
+        setAdminKeyId(null);
+        setAccessKeys([]);
       }
-    };
+    );
 
-    void loadAdminKeys();
-    const intervalId = window.setInterval(() => void loadAdminKeys(), 10000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [adminToken]);
+    return unsubscribe;
+  }, [adminKeyId]);
 
   const handleAdminClaim = async (passcode: string): Promise<{ ok: boolean; error?: string }> => {
     try {
-      const resp = await fetch('/api/admin/claim', {
+      const nextKeyId = await claimCloudAdminPasscode(passcode);
+      setAdminAuthConfigured(true);
+      setAdminKeyId(nextKeyId);
+      void fetch('/api/admin/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as {
-        ok?: boolean;
-        token?: string;
-        error?: string;
-      };
-      if (!resp.ok || !data.token) {
-        if (resp.status === 409) {
-          setAdminAuthConfigured(true);
-        }
-        return { ok: false, error: data.error || 'Could not set admin passcode.' };
-      }
-      setAdminAuthConfigured(true);
-      setAdminToken(data.token);
+      }).catch(() => {});
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Unable to reach server to set passcode.' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('Passcode must be')) {
+        return { ok: false, error: msg };
+      }
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED') || msg.startsWith('{')) {
+        setAdminAuthConfigured(true);
+        return {
+          ok: false,
+          error: 'An admin passcode is already set. Enter it to unlock Admin Panel.',
+        };
+      }
+      return { ok: false, error: 'Unable to save admin passcode right now. Try again.' };
     }
   };
 
   const handleAdminLogin = async (passcode: string): Promise<{ ok: boolean; error?: string }> => {
     try {
-      const resp = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as {
-        ok?: boolean;
-        token?: string;
-        error?: string;
-      };
-      if (!resp.ok || !data.token) {
-        if (resp.status === 409) {
-          setAdminAuthConfigured(false);
-        }
-        return { ok: false, error: data.error || 'Incorrect admin passcode.' };
-      }
+      const verifiedKeyId = await verifyCloudAdminPasscode(passcode);
       setAdminAuthConfigured(true);
-      setAdminToken(data.token);
+      setAdminKeyId(verifiedKeyId);
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Unable to reach server to verify passcode.' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('Incorrect admin passcode') || msg.includes('permission') || msg.startsWith('{')) {
+        return { ok: false, error: 'Incorrect admin passcode. Please try again.' };
+      }
+      return { ok: false, error: 'Unable to verify admin passcode right now.' };
     }
   };
 
   const handleToggleFakeDelete = async (
     next: boolean
   ): Promise<{ ok: boolean; error?: string }> => {
-    if (!adminToken) {
+    if (!adminKeyId) {
       return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
     }
     try {
-      const resp = await fetch('/api/site-status', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ fakeDeleted: next }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as {
-        fakeDeleted?: boolean;
-        error?: string;
-      };
-      if (resp.status === 401) {
-        setAdminToken(null);
-        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
-      }
-      if (!resp.ok) {
-        return { ok: false, error: data.error || 'Could not update site maintenance status.' };
-      }
-      setFakeDeleted(Boolean(data.fakeDeleted));
+      await setGlobalFakeDeleted(adminKeyId, next);
+      setFakeDeleted(next);
       return { ok: true };
     } catch {
       return { ok: false, error: 'Could not update global maintenance status.' };
     }
   };
 
-  const handleCornerRestore = async (): Promise<{
-    ok: boolean;
-    error?: string;
-  }> => {
+  const handleCornerRestore = async (
+    passcode?: string
+  ): Promise<{ ok: boolean; needsPasscode?: boolean; error?: string }> => {
     try {
-      const resp = await fetch('/api/site-status/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ heldMs: 5000 }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as {
-        fakeDeleted?: boolean;
-        error?: string;
-      };
-      if (!resp.ok) {
-        return { ok: false, error: data.error || 'Could not restore website.' };
+      let activeKeyId = adminKeyId;
+      if (!activeKeyId) {
+        if (!passcode || !passcode.trim()) {
+          return { ok: false, needsPasscode: true };
+        }
+        activeKeyId = await verifyCloudAdminPasscode(passcode);
+        setAdminKeyId(activeKeyId);
       }
-      setFakeDeleted(Boolean(data.fakeDeleted));
+      await setGlobalFakeDeleted(activeKeyId, false);
+      setFakeDeleted(false);
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Could not reach server to restore website.' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('Incorrect admin passcode') || msg.includes('permission') || msg.startsWith('{')) {
+        return {
+          ok: false,
+          needsPasscode: true,
+          error: 'Incorrect admin passcode. Try again.',
+        };
+      }
+      return { ok: false, error: 'Could not restore website right now. Try again.' };
     }
   };
 
@@ -567,6 +535,25 @@ export default function App() {
     if (!clean) {
       return { ok: false, error: 'Please enter an access key.' };
     }
+
+    let cloudError: string | undefined;
+    try {
+      const cloudRes = await verifyAccessKeyInCloud(clean);
+      if (cloudRes.ok && cloudRes.item) {
+        setLockNotice(null);
+        setUnlockedKeySource('cloud');
+        setUnlockedAccessKey(cloudRes.item);
+        return { ok: true };
+      }
+      if (cloudRes.error && cloudRes.error.includes('expired')) {
+        return { ok: false, error: cloudRes.error };
+      }
+      cloudError = cloudRes.error;
+    } catch {
+      cloudError = 'Could not reach Firebase right now.';
+    }
+
+    // Fallback check against Worker / local server endpoint
     try {
       const resp = await fetch('/api/keys/verify', {
         method: 'POST',
@@ -578,19 +565,23 @@ export default function App() {
         item?: AccessKeyItem;
         error?: string;
       };
-      if (!resp.ok || !data.ok || !data.item) {
-        return {
-          ok: false,
-          error: data.error || 'Invalid access key. Try again or create one in Admin Panel.',
-        };
+      if (resp.ok && data.ok && data.item) {
+        setLockNotice(null);
+        setUnlockedKeySource('local');
+        setUnlockedAccessKey(data.item);
+        return { ok: true };
       }
-      setLockNotice(null);
-      setUnlockedAccessKey(data.item);
-      return { ok: true };
+      return {
+        ok: false,
+        error:
+          cloudError ||
+          data.error ||
+          'Invalid access key. Try again or create one in Admin Panel.',
+      };
     } catch {
       return {
         ok: false,
-        error: 'Could not verify access key right now. Please try again.',
+        error: cloudError || 'Could not verify access key right now. Please try again.',
       };
     }
   };
@@ -604,60 +595,31 @@ export default function App() {
     if (!clean) {
       return { ok: false, error: 'Key name cannot be empty.' };
     }
-    if (!adminToken) {
+    if (!adminKeyId) {
       return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
     }
     try {
-      const resp = await fetch('/api/keys', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ key: clean, durationMs, durationLabel }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as {
-        ok?: boolean;
-        item?: AccessKeyItem;
-        error?: string;
-      };
-      if (resp.status === 401) {
-        setAdminToken(null);
-        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
-      }
-      if (!resp.ok || !data.item) {
-        return { ok: false, error: data.error || 'Could not save access key.' };
-      }
-      const created = data.item;
+      const created = await createAccessKeyInCloud(adminKeyId, clean, durationMs, durationLabel);
       setAccessKeys((prev) => [created, ...prev.filter((k) => k.id !== created.id)]);
       return { ok: true };
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('already exists')) {
+        return { ok: false, error: msg };
+      }
       return {
         ok: false,
-        error: 'Could not save access key. Please try again.',
+        error: msg && !msg.startsWith('{') ? msg : 'Could not save access key. Please try again.',
       };
     }
   };
 
   const handleDeleteKey = async (id: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!adminToken) {
+    if (!adminKeyId) {
       return { ok: false, error: 'Unlock Admin Panel with your passcode first.' };
     }
     try {
-      const resp = await fetch(`/api/keys/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${adminToken}`,
-        },
-      });
-      const data = (await resp.json().catch(() => ({}))) as { error?: string };
-      if (resp.status === 401) {
-        setAdminToken(null);
-        return { ok: false, error: 'Admin session expired. Re-enter your passcode.' };
-      }
-      if (!resp.ok) {
-        return { ok: false, error: data.error || 'Could not delete access key.' };
-      }
+      await deleteAccessKeyFromCloud(adminKeyId, id);
       setAccessKeys((prev) => prev.filter((k) => k.id !== id));
       if (unlockedAccessKey?.id === id) {
         setUnlockedAccessKey(null);
@@ -913,9 +875,8 @@ export default function App() {
         colorTheme={colorTheme}
         lockNotice={lockNotice}
         fakeDeleted={fakeDeleted}
-        adminAuthenticated={Boolean(adminToken)}
+        adminAuthenticated={Boolean(adminKeyId)}
         adminAuthConfigured={adminAuthConfigured}
-        storagePersistent={storagePersistent}
         onAdminClaim={handleAdminClaim}
         onAdminLogin={handleAdminLogin}
         onToggleFakeDelete={handleToggleFakeDelete}

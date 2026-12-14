@@ -98,7 +98,6 @@ interface KeyAccessGateProps {
   fakeDeleted: boolean;
   adminAuthenticated: boolean;
   adminAuthConfigured: boolean;
-  storagePersistent?: boolean;
   onAdminClaim: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
   onAdminLogin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
   onToggleFakeDelete: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
@@ -119,7 +118,6 @@ export function KeyAccessGate({
   fakeDeleted,
   adminAuthenticated,
   adminAuthConfigured,
-  storagePersistent = true,
   onAdminClaim,
   onAdminLogin,
   onToggleFakeDelete,
@@ -256,10 +254,8 @@ export function KeyAccessGate({
       playTourSound('next');
       setNewKeyInput('');
       setAdminMessage({
-        type: storagePersistent ? 'ok' : 'err',
-        text: storagePersistent
-          ? `Created key "${trimmed}" (${dur.durationLabel}) globally for all devices.`
-          : `Created "${trimmed}" in temporary memory only — bind SITE_STATUS_KV in Cloudflare so other devices & countries can use it.`,
+        type: 'ok',
+        text: `Created global key "${trimmed}" (${dur.durationLabel}). Anyone in any country can use it now.`,
       });
     } catch {
       setAdminMessage({ type: 'err', text: 'Could not save key. Try again.' });
@@ -419,20 +415,6 @@ export function KeyAccessGate({
                         <p className="mt-1.5 text-[12px] font-semibold text-[#ef4444]">
                           {gateError}
                         </p>
-                      )}
-
-                      {!storagePersistent && (
-                        <div
-                          className={`mt-2 rounded-[10px] border p-2.5 text-[11.5px] leading-snug ${
-                            isDark
-                              ? 'bg-[#2A1718] border-[#5C2629] text-[#FCA5A5]'
-                              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                          }`}
-                        >
-                          Cloud storage (<span className="font-bold">SITE_STATUS_KV</span>) is not bound
-                          to this Worker yet, so keys won&apos;t sync to other devices or countries. Open{' '}
-                          <span className="font-bold">Admin Panel</span> for the 1-step Cloudflare KV binding.
-                        </div>
                       )}
                     </div>
 
@@ -653,26 +635,6 @@ export function KeyAccessGate({
 
                   {/* Admin Body */}
                   <div className="p-6 space-y-5 overflow-y-auto">
-                    {!storagePersistent && (
-                      <div
-                        className={`rounded-[12px] border p-3.5 space-y-1.5 text-[11.5px] leading-relaxed ${
-                          isDark
-                            ? 'bg-[#2A1718] border-[#5C2629] text-[#FCA5A5]'
-                            : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                        }`}
-                      >
-                        <div className="font-bold">
-                          Cloudflare KV Not Bound Yet (Keys Won&apos;t Sync Across Devices)
-                        </div>
-                        <p>
-                          In Cloudflare Dashboard: go to{' '}
-                          <span className="font-bold">Storage &amp; Databases → KV</span> and create
-                          a namespace, then open your Worker →{' '}
-                          <span className="font-bold">Settings → Bindings → Add → KV Namespace</span>{' '}
-                          with variable name <span className="font-bold">SITE_STATUS_KV</span>.
-                        </p>
-                      </div>
-                    )}
 
                     {/* Create New Key Section */}
                     <form

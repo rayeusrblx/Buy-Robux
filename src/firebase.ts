@@ -1,8 +1,7 @@
 import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, User, getAuth, signInWithPopup, signOut } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -12,23 +11,23 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   Unsubscribe,
-  updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const ADMIN_EMAIL = 'raijuytplayz@gmail.com';
 export const SITE_STATUS_COLLECTION = 'site_status';
 export const SITE_STATUS_DOC_ID = 'global';
 export const SITE_STATUS_PATH = `${SITE_STATUS_COLLECTION}/${SITE_STATUS_DOC_ID}`;
 export const ACCESS_KEYS_COLLECTION = 'access_keys';
+export const ADMIN_VAULT_COLLECTION = 'admin_vault';
+export const ADMIN_VAULT_DOC_ID = 'config';
+export const ADMIN_VAULT_PATH = `${ADMIN_VAULT_COLLECTION}/${ADMIN_VAULT_DOC_ID}`;
+export const ADMIN_KEYLISTS_COLLECTION = 'admin_keylists';
 
 export interface CloudAccessKeyItem {
   id: string;
@@ -37,6 +36,11 @@ export interface CloudAccessKeyItem {
   durationMs: number | null;
   createdAt: number;
   expiresAt: number | null;
+}
+
+export interface GlobalSiteStatus {
+  fakeDeleted: boolean;
+  authConfigured: boolean;
 }
 
 export enum OperationType {
@@ -103,20 +107,6 @@ async function testConnection(): Promise<void> {
 
 void testConnection();
 
-export async function signInWithGoogle(): Promise<User> {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (error) {
-    console.error('Google sign-in error:', error);
-    throw error;
-  }
-}
-
-export async function signOutFirebase(): Promise<void> {
-  await signOut(auth);
-}
-
 // Pure-TS SHA-256 fallback for contexts where crypto.subtle is unavailable
 function sha256HexFallback(input: string): string {
   const bytes = new TextEncoder().encode(input);
@@ -182,22 +172,61 @@ function sha256HexFallback(input: string): string {
     .join('');
 }
 
-export async function computeAccessKeyDocId(rawKey: string): Promise<string> {
-  const clean = rawKey.trim();
+async function sha256HexAsync(input: string): Promise<string> {
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
     try {
       const digest = await window.crypto.subtle.digest(
         'SHA-256',
-        new TextEncoder().encode(clean)
+        new TextEncoder().encode(input)
       );
       return Array.from(new Uint8Array(digest))
         .map((b) => b.toString(16).padStart(2, '0'))
         .join('');
     } catch {
-      return sha256HexFallback(clean);
+      return sha256HexFallback(input);
     }
   }
-  return sha256HexFallback(clean);
+  return sha256HexFallback(input);
+}
+
+export async function computeAccessKeyDocId(rawKey: string): Promise<string> {
+  return sha256HexAsync(rawKey.trim());
+}
+
+export async function deriveAdminKeyId(passcode: string): Promise<string> {
+  const clean = passcode.trim();
+  const domainSalt = 'rblx-plus-global-admin-v2';
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    try {
+      const keyMaterial = await window.crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(clean),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveBits']
+      );
+      const bits = await window.crypto.subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: new TextEncoder().encode(domainSalt),
+          iterations: 50000,
+          hash: 'SHA-256',
+        },
+        keyMaterial,
+        256
+      );
+      return Array.from(new Uint8Array(bits))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // Fallback below
+    }
+  }
+  let acc = `${domainSalt}:${clean}`;
+  for (let i = 0; i < 256; i++) {
+    acc = sha256HexFallback(`${acc}:${i}`);
+  }
+  return acc;
 }
 
 export function mapDocToAccessKeyItem(
@@ -217,6 +246,62 @@ export function mapDocToAccessKeyItem(
   };
 }
 
+export async function claimCloudAdminPasscode(passcode: string): Promise<string> {
+  const clean = passcode.trim();
+  if (clean.length < 4 || clean.length > 128) {
+    throw new Error('Passcode must be between 4 and 128 characters.');
+  }
+  const adminKeyId = await deriveAdminKeyId(clean);
+  const vaultRef = doc(db, ADMIN_VAULT_COLLECTION, ADMIN_VAULT_DOC_ID);
+  const metaRef = doc(db, ADMIN_KEYLISTS_COLLECTION, adminKeyId, 'meta', 'state');
+  const statusRef = doc(db, SITE_STATUS_COLLECTION, SITE_STATUS_DOC_ID);
+
+  const batch = writeBatch(db);
+  batch.set(vaultRef, {
+    adminKeyId,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(metaRef, {
+    fakeDeleted: false,
+    initialized: true,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(statusRef, {
+    fakeDeleted: false,
+    authConfigured: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, ADMIN_VAULT_PATH);
+  }
+  return adminKeyId;
+}
+
+export async function verifyCloudAdminPasscode(passcode: string): Promise<string> {
+  const clean = passcode.trim();
+  if (!clean) {
+    throw new Error('Enter your admin passcode.');
+  }
+  const adminKeyId = await deriveAdminKeyId(clean);
+  const metaPath = `${ADMIN_KEYLISTS_COLLECTION}/${adminKeyId}/meta/state`;
+  const metaRef = doc(db, ADMIN_KEYLISTS_COLLECTION, adminKeyId, 'meta', 'state');
+
+  let snap;
+  try {
+    snap = await getDoc(metaRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, metaPath);
+  }
+
+  if (!snap.exists()) {
+    throw new Error('Incorrect admin passcode.');
+  }
+  return adminKeyId;
+}
+
 export async function verifyAccessKeyInCloud(rawKey: string): Promise<{
   ok: boolean;
   item?: CloudAccessKeyItem;
@@ -230,15 +315,31 @@ export async function verifyAccessKeyInCloud(rawKey: string): Promise<{
     return { ok: false, error: 'Invalid access key.' };
   }
 
-  const docId = await computeAccessKeyDocId(clean);
-  const keyPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
-  const keyRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
+  const lowerKey = clean.toLowerCase();
+  const normalizedDocId = await computeAccessKeyDocId(lowerKey);
+  const normalizedPath = `${ACCESS_KEYS_COLLECTION}/${normalizedDocId}`;
+  const normalizedRef = doc(db, ACCESS_KEYS_COLLECTION, normalizedDocId);
 
   let snap;
   try {
-    snap = await getDoc(keyRef);
+    snap = await getDoc(normalizedRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, keyPath);
+    handleFirestoreError(error, OperationType.GET, normalizedPath);
+  }
+
+  // Fallback to exact-case doc ID for legacy keys created before normalization
+  if (!snap.exists() && lowerKey !== clean) {
+    const exactDocId = await computeAccessKeyDocId(clean);
+    const exactPath = `${ACCESS_KEYS_COLLECTION}/${exactDocId}`;
+    const exactRef = doc(db, ACCESS_KEYS_COLLECTION, exactDocId);
+    try {
+      const exactSnap = await getDoc(exactRef);
+      if (exactSnap.exists()) {
+        snap = exactSnap;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, exactPath);
+    }
   }
 
   if (!snap.exists()) {
@@ -246,7 +347,7 @@ export async function verifyAccessKeyInCloud(rawKey: string): Promise<{
   }
 
   const item = mapDocToAccessKeyItem(snap.id, snap.data() as Record<string, unknown>);
-  if (item.key !== clean) {
+  if (item.key.toLowerCase() !== lowerKey) {
     return { ok: false, error: 'Invalid access key. Try again or create one in Admin Panel.' };
   }
   if (item.expiresAt !== null && item.expiresAt <= Date.now()) {
@@ -257,6 +358,7 @@ export async function verifyAccessKeyInCloud(rawKey: string): Promise<{
 }
 
 export async function createAccessKeyInCloud(
+  adminKeyId: string,
   keyValue: string,
   durationMs: number | null,
   durationLabel: string
@@ -266,59 +368,91 @@ export async function createAccessKeyInCloud(
     throw new Error('Key must be between 1 and 128 characters.');
   }
   const cleanLabel = durationLabel.trim().slice(0, 64) || 'Lifetime';
-  const uid = auth.currentUser?.uid;
-  if (!uid) {
-    throw new Error('Google sign-in is required to save access keys to the cloud.');
-  }
+  const lowerKey = clean.toLowerCase();
+  const docId = await computeAccessKeyDocId(lowerKey);
 
-  const docId = await computeAccessKeyDocId(clean);
-  const keyPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
-  const keyRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
+  const privatePath = `${ADMIN_KEYLISTS_COLLECTION}/${adminKeyId}/items/${docId}`;
+  const privateRef = doc(db, ADMIN_KEYLISTS_COLLECTION, adminKeyId, 'items', docId);
+  const publicPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
+  const publicRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
 
-  let existingSnap;
+  let existingPrivateSnap;
   try {
-    existingSnap = await getDoc(keyRef);
+    existingPrivateSnap = await getDoc(privateRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, keyPath);
+    handleFirestoreError(error, OperationType.GET, privatePath);
   }
 
-  if (existingSnap.exists()) {
+  let existingPublicSnap;
+  try {
+    existingPublicSnap = await getDoc(publicRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, publicPath);
+  }
+
+  if (existingPrivateSnap.exists()) {
     const existingItem = mapDocToAccessKeyItem(
-      existingSnap.id,
-      existingSnap.data() as Record<string, unknown>
+      existingPrivateSnap.id,
+      existingPrivateSnap.data() as Record<string, unknown>
     );
     const isExpired = existingItem.expiresAt !== null && existingItem.expiresAt <= Date.now();
     if (!isExpired) {
       throw new Error(`Key "${clean}" already exists.`);
     }
+    const delBatch = writeBatch(db);
+    delBatch.delete(privateRef);
+    if (existingPublicSnap.exists()) {
+      delBatch.delete(publicRef);
+    }
     try {
-      await deleteDoc(keyRef);
+      await delBatch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, keyPath);
+      handleFirestoreError(error, OperationType.DELETE, publicPath);
+    }
+    existingPublicSnap = await getDoc(publicRef).catch((error) =>
+      handleFirestoreError(error, OperationType.GET, publicPath)
+    );
+  } else if (existingPublicSnap.exists()) {
+    const existingPublicItem = mapDocToAccessKeyItem(
+      existingPublicSnap.id,
+      existingPublicSnap.data() as Record<string, unknown>
+    );
+    const isExpired =
+      existingPublicItem.expiresAt !== null && existingPublicItem.expiresAt <= Date.now();
+    if (!isExpired) {
+      throw new Error(`Key "${clean}" already exists.`);
     }
   }
 
   const now = Date.now();
   const safeDurationMs = durationMs && durationMs > 0 ? Math.round(durationMs) : 0;
   const expiresAtMs = safeDurationMs > 0 ? now + safeDurationMs : 0;
+  const storedKeyString = existingPublicSnap.exists()
+    ? String((existingPublicSnap.data() as Record<string, unknown>).key ?? clean)
+    : clean;
+
+  const payload = {
+    key: storedKeyString,
+    durationLabel: cleanLabel,
+    durationMs: safeDurationMs,
+    createdAtMs: now,
+    expiresAtMs,
+    updatedAt: serverTimestamp(),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(privateRef, payload);
+  batch.set(publicRef, payload);
 
   try {
-    await setDoc(keyRef, {
-      key: clean,
-      durationLabel: cleanLabel,
-      durationMs: safeDurationMs,
-      createdAtMs: now,
-      expiresAtMs,
-      createdBy: uid,
-      updatedAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, keyPath);
+    handleFirestoreError(error, OperationType.WRITE, publicPath);
   }
 
   return {
     id: docId,
-    key: clean,
+    key: storedKeyString,
     durationLabel: cleanLabel,
     durationMs: safeDurationMs > 0 ? safeDurationMs : null,
     createdAt: now,
@@ -326,38 +460,39 @@ export async function createAccessKeyInCloud(
   };
 }
 
-export async function deleteAccessKeyFromCloud(docId: string): Promise<void> {
-  const keyPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
-  const keyRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
-  try {
-    await deleteDoc(keyRef);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, keyPath);
-  }
-}
+export async function deleteAccessKeyFromCloud(adminKeyId: string, docId: string): Promise<void> {
+  const privatePath = `${ADMIN_KEYLISTS_COLLECTION}/${adminKeyId}/items/${docId}`;
+  const privateRef = doc(db, ADMIN_KEYLISTS_COLLECTION, adminKeyId, 'items', docId);
+  const publicPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
+  const publicRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
 
-export async function extendAccessKeyInCloud(docId: string, nextExpiresAtMs: number): Promise<void> {
-  const keyPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
-  const keyRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
+  const [privateSnap, publicSnap] = await Promise.all([
+    getDoc(privateRef).catch((error) => handleFirestoreError(error, OperationType.GET, privatePath)),
+    getDoc(publicRef).catch((error) => handleFirestoreError(error, OperationType.GET, publicPath)),
+  ]);
+
+  const batch = writeBatch(db);
+  if (privateSnap.exists()) {
+    batch.delete(privateRef);
+  }
+  if (publicSnap.exists()) {
+    batch.delete(publicRef);
+  }
+
   try {
-    await updateDoc(keyRef, {
-      expiresAtMs: Math.max(0, Math.round(nextExpiresAtMs)),
-      updatedAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, keyPath);
+    handleFirestoreError(error, OperationType.DELETE, publicPath);
   }
 }
 
 export function subscribeAdminAccessKeys(
+  adminKeyId: string,
   onKeys: (items: CloudAccessKeyItem[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
-  const q = query(
-    collection(db, ACCESS_KEYS_COLLECTION),
-    orderBy('createdAtMs', 'desc'),
-    limit(100)
-  );
+  const colPath = `${ADMIN_KEYLISTS_COLLECTION}/${adminKeyId}/items`;
+  const q = query(collection(db, colPath), orderBy('createdAtMs', 'desc'), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -368,45 +503,79 @@ export function subscribeAdminAccessKeys(
     },
     (error) => {
       onError?.(error);
-      handleFirestoreError(error, OperationType.LIST, ACCESS_KEYS_COLLECTION);
+      handleFirestoreError(error, OperationType.LIST, colPath);
     }
   );
 }
 
-export async function setGlobalFakeDeleted(next: boolean): Promise<void> {
+export async function setGlobalFakeDeleted(adminKeyId: string, next: boolean): Promise<void> {
+  const metaRef = doc(db, ADMIN_KEYLISTS_COLLECTION, adminKeyId, 'meta', 'state');
   const statusRef = doc(db, SITE_STATUS_COLLECTION, SITE_STATUS_DOC_ID);
-  const existingSnap = await getDoc(statusRef).catch((error) =>
-    handleFirestoreError(error, OperationType.GET, SITE_STATUS_PATH)
-  );
+  const flag = Boolean(next);
 
-  const payload = {
-    fakeDeleted: Boolean(next),
+  const batch = writeBatch(db);
+  batch.set(metaRef, {
+    fakeDeleted: flag,
+    initialized: true,
     updatedAt: serverTimestamp(),
-  };
+  });
+  batch.set(statusRef, {
+    fakeDeleted: flag,
+    authConfigured: true,
+    updatedAt: serverTimestamp(),
+  });
 
-  if (existingSnap.exists()) {
-    try {
-      await updateDoc(statusRef, payload);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, SITE_STATUS_PATH);
-    }
-  } else {
-    try {
-      await setDoc(statusRef, payload);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, SITE_STATUS_PATH);
-    }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, SITE_STATUS_PATH);
   }
 }
 
-export async function restoreGlobalFakeDeleted(): Promise<void> {
+export function subscribeSiteStatus(
+  onStatus: (status: GlobalSiteStatus) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
   const statusRef = doc(db, SITE_STATUS_COLLECTION, SITE_STATUS_DOC_ID);
-  try {
-    await updateDoc(statusRef, {
-      fakeDeleted: false,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, SITE_STATUS_PATH);
-  }
+  return onSnapshot(
+    statusRef,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onStatus({ fakeDeleted: false, authConfigured: false });
+        return;
+      }
+      const data = snapshot.data() as Record<string, unknown>;
+      onStatus({
+        fakeDeleted: Boolean(data.fakeDeleted),
+        authConfigured: Boolean(data.authConfigured),
+      });
+    },
+    (error) => {
+      onError?.(error);
+      handleFirestoreError(error, OperationType.GET, SITE_STATUS_PATH);
+    }
+  );
+}
+
+export function subscribeSingleAccessKey(
+  docId: string,
+  onUpdate: (item: CloudAccessKeyItem | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const keyPath = `${ACCESS_KEYS_COLLECTION}/${docId}`;
+  const keyRef = doc(db, ACCESS_KEYS_COLLECTION, docId);
+  return onSnapshot(
+    keyRef,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(mapDocToAccessKeyItem(snapshot.id, snapshot.data() as Record<string, unknown>));
+    },
+    (error) => {
+      onError?.(error);
+      handleFirestoreError(error, OperationType.GET, keyPath);
+    }
+  );
 }

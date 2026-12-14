@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 interface FakeDeleteScreenProps {
-  onRestoreFromCorner: () => Promise<{ ok: boolean; error?: string }>;
+  onRestoreFromCorner: (passcode?: string) => Promise<{
+    ok: boolean;
+    needsPasscode?: boolean;
+    error?: string;
+  }>;
 }
 
 const RESTORE_HOLD_MS = 5000;
@@ -31,6 +35,8 @@ export function FakeDeleteScreen({
   const restoringRef = useRef<boolean>(false);
 
   const [retryPromptOpen, setRetryPromptOpen] = useState(false);
+  const [needsPasscode, setNeedsPasscode] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
   const [retrying, setRetrying] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
@@ -63,7 +69,9 @@ export function FakeDeleteScreen({
       void onRestoreFromCorner()
         .then((res) => {
           if (!res.ok) {
-            setRestoreError(res.error || 'Could not restore website.');
+            setNeedsPasscode(Boolean(res.needsPasscode));
+            setRestoreError(res.needsPasscode ? null : res.error || 'Could not restore website.');
+            setPasscodeInput('');
             setRetryPromptOpen(true);
           }
         })
@@ -73,15 +81,18 @@ export function FakeDeleteScreen({
     }, RESTORE_HOLD_MS);
   };
 
-  const handleRetryClick = async () => {
+  const handleRetrySubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setRetrying(true);
     setRestoreError(null);
     try {
-      const res = await onRestoreFromCorner();
+      const res = await onRestoreFromCorner(needsPasscode ? passcodeInput : undefined);
       if (!res.ok) {
+        if (res.needsPasscode) setNeedsPasscode(true);
         setRestoreError(res.error || 'Could not restore website.');
       } else {
         setRetryPromptOpen(false);
+        setPasscodeInput('');
       }
     } finally {
       setRetrying(false);
@@ -121,16 +132,33 @@ export function FakeDeleteScreen({
           aria-modal="true"
           aria-label="Restore Website"
         >
-          <div
+          <form
+            onSubmit={(e) => void handleRetrySubmit(e)}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[360px] rounded-[16px] bg-[#111318] border border-[#272B36] text-white p-5 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
           >
             <div className="space-y-1">
               <h2 className="text-[16px] font-bold">Restore Website</h2>
               <p className="text-[12.5px] text-[#9CA3AF] leading-relaxed">
-                Could not reach the server to restore access. Try again?
+                {needsPasscode
+                  ? 'Enter your admin passcode to bring the website back online.'
+                  : 'Could not reach the server to restore access. Try again?'}
               </p>
             </div>
+
+            {needsPasscode && (
+              <input
+                type="password"
+                autoFocus
+                value={passcodeInput}
+                onChange={(e) => {
+                  setPasscodeInput(e.target.value);
+                  if (restoreError) setRestoreError(null);
+                }}
+                placeholder="Enter admin passcode..."
+                className="w-full h-[40px] px-3 rounded-[10px] bg-[#1A1E29] border border-[#2C3344] text-white text-[13.5px] font-semibold focus:outline-none focus:border-[#2558FF]"
+              />
+            )}
 
             {restoreError && (
               <p className="text-[12px] font-semibold text-[#ef4444]">{restoreError}</p>
@@ -145,15 +173,14 @@ export function FakeDeleteScreen({
                 Cancel
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={retrying}
-                onClick={() => void handleRetryClick()}
                 className="flex-1 h-[40px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[13px] font-bold transition-colors cursor-pointer disabled:opacity-60"
               >
-                {retrying ? 'Restoring...' : 'Retry'}
+                {retrying ? 'Restoring...' : needsPasscode ? 'Restore' : 'Retry'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

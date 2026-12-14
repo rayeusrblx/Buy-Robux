@@ -2,39 +2,65 @@
   "entities": {
     "SiteStatus": {
       "title": "SiteStatus",
-      "description": "Global site maintenance and Fake Delete state shared across all visitors and browsers.",
+      "description": "Global site maintenance and admin setup state shared across all visitors and browsers.",
       "type": "object",
       "properties": {
         "fakeDeleted": {
           "type": "boolean",
           "description": "Whether the website is currently replaced by the black maintenance screen."
         },
+        "authConfigured": {
+          "type": "boolean",
+          "description": "Whether the global admin passcode vault has been configured."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of the last maintenance state change."
+          "description": "Server timestamp of the last status change."
         }
       },
-      "required": ["fakeDeleted", "updatedAt"]
+      "required": ["fakeDeleted", "authConfigured", "updatedAt"]
     },
-    "AdminUser": {
-      "title": "AdminUser",
-      "description": "Authorized admin record keyed by Firebase Auth UID.",
+    "AdminVault": {
+      "title": "AdminVault",
+      "description": "Write-once, non-readable capability digest verifying the global admin passcode.",
       "type": "object",
       "properties": {
-        "email": {
+        "adminKeyId": {
           "type": "string",
-          "format": "email",
-          "maxLength": 254,
-          "description": "Verified admin email address."
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex capability identifier derived from the admin passcode."
         },
-        "createdAt": {
+        "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when admin entry was created."
+          "description": "Server timestamp when the admin passcode was configured."
         }
       },
-      "required": ["email", "createdAt"]
+      "required": ["adminKeyId", "updatedAt"]
+    },
+    "AdminMetaState": {
+      "title": "AdminMetaState",
+      "description": "Private admin capability check and maintenance control document scoped under the admin capability ID.",
+      "type": "object",
+      "properties": {
+        "fakeDeleted": {
+          "type": "boolean",
+          "description": "Whether global maintenance mode is active."
+        },
+        "initialized": {
+          "type": "boolean",
+          "description": "Confirms the admin workspace is initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the state update."
+        }
+      },
+      "required": ["fakeDeleted", "initialized", "updatedAt"]
     },
     "AccessKey": {
       "title": "AccessKey",
@@ -65,12 +91,6 @@
           "type": "integer",
           "description": "Expiration epoch timestamp in milliseconds, or 0 for lifetime keys."
         },
-        "createdBy": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "Firebase Auth UID of the admin who created the key."
-        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -83,7 +103,6 @@
         "durationMs",
         "createdAtMs",
         "expiresAtMs",
-        "createdBy",
         "updatedAt"
       ]
     }
@@ -91,15 +110,23 @@
   "firestore": {
     "/site_status/{statusId}": {
       "schema": { "$ref": "#/entities/SiteStatus" },
-      "description": "Publicly readable global maintenance status document (doc ID 'global') managed by admin or restored via 5-second hold."
+      "description": "Publicly readable global maintenance and setup status document (doc ID 'global')."
     },
-    "/admins/{adminId}": {
-      "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Private admin allowlist documents restricted to owner/admin reads and locked against client writes."
+    "/admin_vault/{vaultId}": {
+      "schema": { "$ref": "#/entities/AdminVault" },
+      "description": "Write-once singleton ('config') holding the non-readable admin capability hash."
+    },
+    "/admin_keylists/{adminKeyId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/AdminMetaState" },
+      "description": "Private admin verification and global maintenance control state scoped by capability ID."
+    },
+    "/admin_keylists/{adminKeyId}/items/{keyId}": {
+      "schema": { "$ref": "#/entities/AccessKey" },
+      "description": "Admin-listable private index of active access keys synchronized atomically with /access_keys."
     },
     "/access_keys/{keyId}": {
       "schema": { "$ref": "#/entities/AccessKey" },
-      "description": "Shared access keys keyed by SHA-256 key hash; single-doc get allowed for exact key validation, list/write restricted to verified admin."
+      "description": "Public single-doc lookup keys keyed by SHA-256 hash; mutations require atomic sync with /admin_keylists."
     }
   }
 }

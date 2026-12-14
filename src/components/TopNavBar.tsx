@@ -208,7 +208,7 @@ export function TopNavBar({
           } cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b5fff] rounded shrink-0`}
           aria-label="Roblox Select Home"
         >
-          <span className={isDark ? 'invert brightness-200 inline-block' : 'inline-block'}>
+          <span className={isDark ? 'brightness-0 invert inline-block' : 'inline-block'}>
             <RobloxSelectLogo />
           </span>
         </button>
@@ -531,7 +531,7 @@ export function TopNavBar({
                 )}
                 {robloxPlusBadge && (
                   <RobloxPlusHexIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
                   />
                 )}
               </span>
@@ -558,7 +558,7 @@ export function TopNavBar({
             src="/assets/ui/icon-bell.png"
             alt=""
             className={`w-[22px] h-[22px] object-contain select-none ${
-              isDark ? 'invert brightness-200' : ''
+              isDark ? 'brightness-0 invert' : ''
             }`}
             draggable={false}
           />
@@ -592,7 +592,7 @@ export function TopNavBar({
               src="/assets/ui/icon-robux-top.png"
               alt=""
               className={`w-[22px] h-[22px] object-contain select-none ${
-                isDark ? 'invert brightness-200' : ''
+                isDark ? 'brightness-0 invert' : ''
               }`}
               draggable={false}
             />
@@ -668,7 +668,7 @@ export function TopNavBar({
               src="/assets/ui/icon-gear.png"
               alt=""
               className={`w-[22px] h-[22px] object-contain select-none ${
-                isDark ? 'invert brightness-200' : ''
+                isDark ? 'brightness-0 invert' : ''
               }`}
               draggable={false}
             />

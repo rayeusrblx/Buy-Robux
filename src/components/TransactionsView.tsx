@@ -36,7 +36,7 @@ function TransactionRobuxIcon({ isDark }: { isDark: boolean }) {
       src="/assets/ui/pill-robux.png"
       alt=""
       className={`w-[16px] h-[16px] object-contain shrink-0 select-none ${
-        isDark ? 'invert brightness-200' : ''
+        isDark ? 'brightness-0 invert' : ''
       }`}
       draggable={false}
     />

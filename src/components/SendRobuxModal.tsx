@@ -357,7 +357,7 @@ export function SendRobuxModal({
             <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <RobloxPlusHexIcon
-                  className={`w-[24px] h-[24px] ${isDark ? 'invert brightness-200' : ''}`}
+                  className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
                 />
                 <h2 className="text-[18.5px] font-bold tracking-[-0.015em]">Send Robux</h2>
               </div>
@@ -365,7 +365,7 @@ export function SendRobuxModal({
               <div className="flex items-center gap-3">
                 <div className="inline-flex items-center gap-1.5">
                   <RobuxCoinIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
                   />
                   <span className="font-['Montserrat',sans-serif] text-[15px] font-semibold tabular-nums">
                     {formatRobuxDisplay(headerBalance, compactBalance)}
@@ -501,7 +501,7 @@ export function SendRobuxModal({
                                   {friend.displayName}
                                 </span>
                                 <RobloxPlusHexIcon
-                                  className={`w-[16px] h-[16px] ${isDark ? 'invert brightness-200' : ''}`}
+                                  className={`w-[16px] h-[16px] ${isDark ? 'brightness-0 invert' : ''}`}
                                 />
                               </div>
                             </button>
@@ -612,7 +612,7 @@ export function SendRobuxModal({
                     className="mt-5 flex items-center justify-center gap-2.5 cursor-text"
                   >
                     <RobuxCoinIcon
-                      className={`w-[28px] h-[28px] ${isDark ? 'invert brightness-200' : ''}`}
+                      className={`w-[28px] h-[28px] ${isDark ? 'brightness-0 invert' : ''}`}
                     />
                     <input
                       ref={amountInputRef}
@@ -648,7 +648,7 @@ export function SendRobuxModal({
                         }`}
                       >
                         <RobuxCoinIcon
-                          className={`w-[16px] h-[16px] ${isDark ? 'invert brightness-200' : ''}`}
+                          className={`w-[16px] h-[16px] ${isDark ? 'brightness-0 invert' : ''}`}
                         />
                         <span>{preset}</span>
                       </button>
@@ -773,7 +773,7 @@ export function SendRobuxModal({
                     }`}
                   >
                     <RobuxCoinIcon
-                      className={`w-[24px] h-[24px] ${isDark ? 'invert brightness-200' : ''}`}
+                      className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
                     />
                     <span className="font-['Montserrat',sans-serif] text-[26px] font-bold leading-none">
                       {parsedAmount.toLocaleString()}

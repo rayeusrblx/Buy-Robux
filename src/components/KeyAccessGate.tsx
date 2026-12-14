@@ -344,7 +344,7 @@ export function KeyAccessGate({
                   >
                     <div className="flex items-center gap-2.5">
                       <RobloxPlusHexIcon
-                        className={`w-[24px] h-[24px] ${isDark ? 'invert brightness-200' : ''}`}
+                        className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
                       />
                       <div>
                         <h2 className="text-[17px] font-bold leading-tight tracking-[-0.015em]">
@@ -465,7 +465,7 @@ export function KeyAccessGate({
                   >
                     <div className="flex items-center gap-2.5">
                       <RobloxPlusHexIcon
-                        className={`w-[24px] h-[24px] ${isDark ? 'invert brightness-200' : ''}`}
+                        className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
                       />
                       <div>
                         <h2 className="text-[17px] font-bold leading-tight tracking-[-0.015em]">
@@ -601,7 +601,7 @@ export function KeyAccessGate({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <RobloxPlusHexIcon
                         className={`w-[22px] h-[22px] shrink-0 ${
-                          isDark ? 'invert brightness-200' : ''
+                          isDark ? 'brightness-0 invert' : ''
                         }`}
                       />
                       <div className="min-w-0">

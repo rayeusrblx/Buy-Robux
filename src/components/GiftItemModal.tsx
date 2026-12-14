@@ -271,7 +271,7 @@ export function GiftItemModal({
               <div className="flex items-center gap-3">
                 <div className="inline-flex items-center gap-1.5">
                   <RobuxCoinIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
                   />
                   <span className="font-['Montserrat',sans-serif] text-[15px] font-bold tabular-nums">
                     {formatRobuxDisplay(headerBalance, compactBalance)}
@@ -327,7 +327,7 @@ export function GiftItemModal({
                       <div className="mt-0.5 inline-flex items-center gap-1.5">
                         <RobuxCoinIcon
                           className={`w-[15px] h-[15px] ${
-                            isDark ? 'invert brightness-200' : ''
+                            isDark ? 'brightness-0 invert' : ''
                           }`}
                         />
                         <span className="font-['Montserrat',sans-serif] text-[14px] font-bold tabular-nums">
@@ -557,7 +557,7 @@ export function GiftItemModal({
                       <div className="mt-0.5 inline-flex items-center gap-1.5">
                         <RobuxCoinIcon
                           className={`w-[15px] h-[15px] ${
-                            isDark ? 'invert brightness-200' : ''
+                            isDark ? 'brightness-0 invert' : ''
                           }`}
                         />
                         <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">

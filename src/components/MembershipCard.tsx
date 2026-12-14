@@ -98,7 +98,7 @@ export function MembershipCard({
                 className={`${
                   isMali ? 'w-[17px] h-[17px]' : 'w-[20px] h-[20px]'
                 } object-contain shrink-0 mt-[0px] select-none ${
-                  isDark ? 'invert brightness-200' : ''
+                  isDark ? 'brightness-0 invert' : ''
                 }`}
                 draggable={false}
               />

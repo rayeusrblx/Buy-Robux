@@ -21,7 +21,7 @@ function RobuxRowIcon({
       alt=""
       className={`shrink-0 select-none object-contain ${
         muted ? 'w-[17px] h-[17px] opacity-55' : 'w-[21px] h-[21px]'
-      } ${isDark ? 'invert brightness-200' : ''}`}
+      } ${isDark ? 'brightness-0 invert' : ''}`}
       draggable={false}
     />
   );

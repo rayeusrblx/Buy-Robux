@@ -148,7 +148,7 @@ export function LeftSidebar({
                   {verifiedBadge && <VerifiedBadgeIcon className="w-[17px] h-[17px]" />}
                   {robloxPlusBadge && (
                     <RobloxPlusHexIcon
-                      className={`w-[17px] h-[17px] ${isDark ? 'invert brightness-200' : ''}`}
+                      className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
                     />
                   )}
                 </span>
@@ -188,7 +188,7 @@ export function LeftSidebar({
                 {verifiedBadge && <VerifiedBadgeIcon className="w-[18px] h-[18px]" />}
                 {robloxPlusBadge && (
                   <RobloxPlusHexIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
                   />
                 )}
               </span>
@@ -234,7 +234,7 @@ export function LeftSidebar({
                   src={item.iconSrc}
                   alt=""
                   className={`w-[22px] h-[22px] object-contain shrink-0 select-none ${
-                    isDark ? 'invert brightness-200' : ''
+                    isDark ? 'brightness-0 invert' : ''
                   }`}
                   draggable={false}
                 />
@@ -271,7 +271,7 @@ export function LeftSidebar({
           src="/assets/ui/promo-plus.png"
           alt=""
           className={`w-[22px] h-[22px] object-contain select-none ${
-            isDark ? 'invert brightness-200' : ''
+            isDark ? 'brightness-0 invert' : ''
           }`}
           draggable={false}
         />

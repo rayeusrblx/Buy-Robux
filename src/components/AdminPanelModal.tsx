@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowRight,
+  Bell,
   Check,
   Copy,
   DollarSign,
@@ -31,6 +32,8 @@ import {
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
 import { playTourSound } from './OnboardingTour';
 import {
+  BONUS_BANNER_PRESETS,
+  BonusBannerId,
   BuyRobuxUiStyle,
   ConfirmationTickColor,
   DevicePreviewMode,
@@ -57,7 +60,8 @@ export type AdminTabId =
   | 'modes'
   | 'transactions'
   | 'marketplace'
-  | 'devices';
+  | 'devices'
+  | 'notifications-banners';
 
 export type AdminPanelMode = 'normal' | 'breakup';
 
@@ -139,6 +143,8 @@ export interface AdminPanelModalProps {
   onChangeDeviceMode: (mode: DevicePreviewMode) => void;
   uiDesignMode: UiDesignMode;
   onChangeUiDesignMode: (mode: UiDesignMode) => void;
+  bonusBanner: BonusBannerId;
+  onChangeBonusBanner: (banner: BonusBannerId) => void;
   bundleGiftingEnabled: boolean;
   onToggleBundleGifting: (enabled: boolean) => void;
   persistItemOwned: boolean;
@@ -168,6 +174,12 @@ const ADMIN_TABS: {
   { id: 'transactions', label: 'Transactions', shortLabel: 'Transactions', icon: ArrowLeftRight },
   { id: 'marketplace', label: 'Marketplace', shortLabel: 'Marketplace', icon: ShoppingBag },
   { id: 'devices', label: 'Devices', shortLabel: 'Devices', icon: Smartphone },
+  {
+    id: 'notifications-banners',
+    label: 'Notifications & Banners',
+    shortLabel: 'Banners',
+    icon: Bell,
+  },
 ];
 
 const MINI_WIN_WIDTH = 264;
@@ -210,6 +222,7 @@ function createAllOpenMiniTabs(): Record<AdminTabId, boolean> {
     transactions: true,
     marketplace: true,
     devices: true,
+    'notifications-banners': true,
   };
 }
 
@@ -336,6 +349,8 @@ export function AdminPanelModal({
   onChangeDeviceMode,
   uiDesignMode,
   onChangeUiDesignMode,
+  bonusBanner,
+  onChangeBonusBanner,
   bundleGiftingEnabled,
   onToggleBundleGifting,
   persistItemOwned,
@@ -669,7 +684,7 @@ export function AdminPanelModal({
                             )}
                             {robloxPlusBadge && (
                               <RobloxPlusHexIcon
-                                className={`w-[21px] h-[21px] ${isDark ? 'invert brightness-200' : ''}`}
+                                className={`w-[21px] h-[21px] ${isDark ? 'brightness-0 invert' : ''}`}
                               />
                             )}
                           </span>
@@ -792,7 +807,7 @@ export function AdminPanelModal({
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <RobloxPlusHexIcon
-                        className={`w-[23px] h-[23px] ${isDark ? 'invert brightness-200' : ''}`}
+                        className={`w-[23px] h-[23px] ${isDark ? 'brightness-0 invert' : ''}`}
                       />
                       <div>
                         <div className="text-[13.5px] font-bold">Roblox Plus Badge</div>
@@ -934,7 +949,11 @@ export function AdminPanelModal({
                           : 'bg-white border-[#dce0e8]'
                       }`}
                     >
-                      <RobuxCoinIcon className="w-[18px] h-[18px] shrink-0" />
+                      <RobuxCoinIcon
+                        className={`w-[18px] h-[18px] shrink-0 ${
+                          isDark ? 'brightness-0 invert' : ''
+                        }`}
+                      />
                       <input
                         type="text"
                         inputMode="numeric"
@@ -982,7 +1001,11 @@ export function AdminPanelModal({
                                 : 'bg-white border-[#e2e4ea] text-[#202225] hover:bg-[#f4f5f7]'
                           }`}
                         >
-                          <RobuxCoinIcon className="w-[14px] h-[14px]" />
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] ${
+                              isSelected || isDark ? 'brightness-0 invert' : ''
+                            }`}
+                          />
                           <span>{preset.toLocaleString()}</span>
                         </button>
                       );
@@ -2179,7 +2202,7 @@ export function AdminPanelModal({
                                 {robloxPlusBadge && (
                                   <RobloxPlusHexIcon
                                     className={`w-[15px] h-[15px] ${
-                                      isDark ? 'invert brightness-200' : ''
+                                      isDark ? 'brightness-0 invert' : ''
                                     }`}
                                   />
                                 )}
@@ -2196,7 +2219,7 @@ export function AdminPanelModal({
                             src="/assets/ui/icon-home.png"
                             alt=""
                             className={`w-[18px] h-[18px] object-contain ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span>Home</span>
@@ -2258,7 +2281,7 @@ export function AdminPanelModal({
                                   {robloxPlusBadge && (
                                     <RobloxPlusHexIcon
                                       className={`w-[15px] h-[15px] ${
-                                        isDark ? 'invert brightness-200' : ''
+                                        isDark ? 'brightness-0 invert' : ''
                                       }`}
                                     />
                                   )}
@@ -3207,7 +3230,7 @@ export function AdminPanelModal({
                         <div className="mt-1 inline-flex items-center gap-1.5">
                           <RobuxCoinIcon
                             className={`w-[14px] h-[14px] ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
@@ -3264,7 +3287,7 @@ export function AdminPanelModal({
                         <div className="mt-1 inline-flex items-center gap-1.5">
                           <RobuxCoinIcon
                             className={`w-[14px] h-[14px] ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
@@ -3509,6 +3532,171 @@ export function AdminPanelModal({
                 </div>
               </div>
             )}
+
+            {/* TAB 12: NOTIFICATIONS & BANNERS */}
+            {tabId === 'notifications-banners' && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-[17px] font-bold">Notifications &amp; Banners</h3>
+                  <p
+                    className={`text-[12.5px] mt-0.5 ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                    }`}
+                  >
+                    Switch the bonus item banner displayed on the Roblox Plus page or customize
+                    notification behavior.
+                  </p>
+                </div>
+
+                {/* Bonus Banner Picker */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <h4 className="text-[14.5px] font-bold">Bonus Item Banner</h4>
+                      <p
+                        className={`text-[12px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Choose between the Adopt Me! banner or any custom game bonus banner.
+                      </p>
+                    </div>
+                    {bonusBanner !== 'adopt-me' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeBonusBanner('adopt-me');
+                          onShowToast('Bonus banner reset to Adopt Me! (Default).');
+                        }}
+                        className={`px-3 h-[32px] rounded-[8px] text-[12px] font-bold transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-[#1D2330] hover:bg-[#262E3F] text-[#D1D5DB]'
+                            : 'bg-[#eef0f4] hover:bg-[#e2e5eb] text-[#202225]'
+                        }`}
+                      >
+                        Reset to Adopt Me!
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    className={`grid gap-3.5 ${
+                      deviceMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+                    }`}
+                  >
+                    {BONUS_BANNER_PRESETS.map((preset) => {
+                      const selected = bonusBanner === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeBonusBanner(preset.id);
+                            onShowToast(`Bonus banner set to ${preset.label}.`);
+                          }}
+                          className={`rounded-[14px] border-2 p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5 ${
+                            selected
+                              ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                              : isDark
+                                ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                                : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                          }`}
+                        >
+                          <div className="w-full h-[94px] rounded-[10px] overflow-hidden border border-black/10 bg-[#0d1016] flex items-center justify-center">
+                            <img
+                              src={preset.imageUrl}
+                              alt={`${preset.gameTitle} ${preset.bonusText}`}
+                              className={preset.imageClassName}
+                              draggable={false}
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[13.5px] font-bold truncate">
+                                {preset.gameTitle}
+                              </div>
+                              <div
+                                className={`text-[12px] truncate ${
+                                  isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                                }`}
+                              >
+                                {preset.bonusText}
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                                selected
+                                  ? 'bg-[#2558FF] text-white'
+                                  : isDark
+                                    ? 'bg-[#222836] text-[#9CA3AF]'
+                                    : 'bg-[#eef0f4] text-[#606266]'
+                              }`}
+                            >
+                              {selected ? 'Active' : 'Select'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  className={`border-t ${isDark ? 'border-[#242936]' : 'border-[#e6e7ec]'}`}
+                />
+
+                {/* Top Notification Banner Settings */}
+                <div
+                  className={`rounded-[14px] border p-4 flex items-center justify-between gap-3 flex-wrap ${
+                    isDark ? 'bg-[#141821] border-[#262B38]' : 'bg-[#f8f9fb] border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold">Sent Robux Notification Style</div>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Currently set to{' '}
+                      <strong>
+                        {confirmationStyle === 'banner' ? 'Top Drop-Down Banner' : 'Center Modal'}
+                      </strong>
+                      .
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = confirmationStyle === 'banner' ? 'modal' : 'banner';
+                        onChangeConfirmationStyle(next);
+                        onShowToast(
+                          next === 'banner'
+                            ? 'Switched confirmation to Top Drop-Down Banner.'
+                            : 'Switched confirmation to Center Modal.'
+                        );
+                      }}
+                      className={`px-3 h-[34px] rounded-[9px] text-[12px] font-bold border transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#1D2330] border-[#2E364A] hover:bg-[#262E3F] text-white'
+                          : 'bg-white border-[#d6d9e2] hover:bg-[#f2f4f7] text-[#202225]'
+                      }`}
+                    >
+                      Switch to {confirmationStyle === 'banner' ? 'Modal' : 'Top Banner'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onPreviewBannerStyle}
+                      className="px-3.5 h-[34px] rounded-[9px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[12px] font-bold transition-colors cursor-pointer"
+                    >
+                      Preview Banner
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
     </div>
   );
 
@@ -3690,7 +3878,9 @@ export function AdminPanelModal({
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <RobloxPlusHexIcon className="w-[22px] h-[22px] shrink-0" />
+            <RobloxPlusHexIcon
+              className={`w-[22px] h-[22px] shrink-0 ${isDark ? 'brightness-0 invert' : ''}`}
+            />
             <div className="min-w-0">
               <div className="text-[16px] font-bold leading-tight">Settings</div>
               {deviceMode !== 'mobile' && (

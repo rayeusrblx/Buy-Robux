@@ -23,6 +23,76 @@ export type DevicePreviewMode = 'pc' | 'ipad' | 'mobile';
 
 export type UiDesignMode = 'normal' | 'mali';
 
+export type BonusBannerId =
+  | 'adopt-me'
+  | 'ink-game'
+  | 'rivals-arena'
+  | 'rivals-spotlight'
+  | 'steal-a-brainrot';
+
+export interface BonusBannerPreset {
+  id: BonusBannerId;
+  label: string;
+  gameTitle: string;
+  bonusText: string;
+  imageUrl: string;
+  aspectClass: string;
+  imageClassName: string;
+}
+
+export const BONUS_BANNER_PRESETS: BonusBannerPreset[] = [
+  {
+    id: 'adopt-me',
+    label: 'Adopt Me! (Default)',
+    gameTitle: '[DAY 11 🎁] Adopt Me!',
+    bonusText: '+1 Pet Pen Slot',
+    imageUrl: '/assets/aistudio/Screenshot_2026-12-11_161732_06029ab5.png',
+    aspectClass: 'aspect-[757/111]',
+    imageClassName:
+      'w-full h-full object-cover object-center scale-[1.035] group-hover:scale-[1.045]',
+  },
+  {
+    id: 'ink-game',
+    label: 'Ink Game',
+    gameTitle: '[⚔️] Ink Game',
+    bonusText: 'Custom Player Tag',
+    imageUrl: '/assets/aistudio/IMG_20261214_192918_3bbf362f.jpg',
+    aspectClass: 'aspect-[3.65/1]',
+    imageClassName:
+      'w-full h-full object-cover object-center scale-[1.06] group-hover:scale-[1.07]',
+  },
+  {
+    id: 'rivals-arena',
+    label: 'RIVALS · Arena',
+    gameTitle: '[🎃] RIVALS',
+    bonusText: 'RPG Bundle!',
+    imageUrl: '/assets/aistudio/IMG_20261214_193243_0fd62010.jpg',
+    aspectClass: 'aspect-[3.65/1]',
+    imageClassName:
+      'w-full h-full object-cover object-center scale-[1.06] group-hover:scale-[1.07]',
+  },
+  {
+    id: 'rivals-spotlight',
+    label: 'RIVALS · Spotlight',
+    gameTitle: '[🎃] RIVALS',
+    bonusText: 'RPG Bundle!',
+    imageUrl: '/assets/aistudio/IMG_20261214_193308_b3ed524f.jpg',
+    aspectClass: 'aspect-[3.65/1]',
+    imageClassName:
+      'w-full h-full object-cover object-center scale-[1.06] group-hover:scale-[1.07]',
+  },
+  {
+    id: 'steal-a-brainrot',
+    label: 'Steal a Brainrot',
+    gameTitle: '[💀] Steal a B...',
+    bonusText: '2x Money',
+    imageUrl: '/assets/aistudio/IMG_20261214_193342_9c24b0df.jpg',
+    aspectClass: 'aspect-[3.65/1]',
+    imageClassName:
+      'w-full h-full object-cover object-center scale-[1.06] group-hover:scale-[1.07]',
+  },
+];
+
 export interface PageBgPreset {
   id: PageBgTheme;
   label: string;

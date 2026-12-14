@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Send as SendPlaneIcon, ChevronDown, Monitor, Smartphone, Info } from 'lucide-react';
 import { ChatThread, FriendRequest, MembershipPlan, RobuxPackage } from '../data/plans';
-import { BuyRobuxUiStyle } from '../data/themes';
+import {
+  BONUS_BANNER_PRESETS,
+  BonusBannerId,
+  BuyRobuxUiStyle,
+} from '../data/themes';
 import { AdoptMeIconTile, RobloxPlusHexIcon, RobuxCoinIcon } from './RobloxIcons';
 
 interface ModalBackdropProps {
@@ -107,7 +111,9 @@ export function CheckoutModal({
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <RobloxPlusHexIcon className="w-6 h-6 text-[#335FFF]" />
+            <RobloxPlusHexIcon
+              className={`w-6 h-6 ${isDark ? 'brightness-0 invert' : 'text-[#335FFF]'}`}
+            />
             <div>
               <div className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#202225]'}`}>
                 {plan.name}
@@ -274,6 +280,7 @@ export function InfoModal({
   displayName = 'flanguh',
   avatarUrl = '/assets/ui/flanguh-pfp.png',
   robuxBalance = 0,
+  bonusBanner = 'adopt-me',
   colorTheme = 'light',
   onClose,
   onSubscribePlus,
@@ -283,6 +290,7 @@ export function InfoModal({
   displayName?: string;
   avatarUrl?: string;
   robuxBalance?: number;
+  bonusBanner?: BonusBannerId;
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
   onSubscribePlus: () => void;
@@ -292,6 +300,8 @@ export function InfoModal({
   const [redeemCode, setRedeemCode] = useState('');
   const [redeemMessage, setRedeemMessage] = useState<string | null>(null);
   const isDark = colorTheme === 'dark';
+  const activeBonusBanner =
+    BONUS_BANNER_PRESETS.find((b) => b.id === bonusBanner) ?? BONUS_BANNER_PRESETS[0];
 
   const modalTitle =
     mode === 'learn-more'
@@ -349,20 +359,32 @@ export function InfoModal({
               isDark ? 'bg-[#11141B] border-[#262B38]' : 'bg-[#F8F9FA] border-[#E5E7EB]'
             }`}
           >
-            <AdoptMeIconTile />
+            {activeBonusBanner.id === 'adopt-me' ? (
+              <AdoptMeIconTile />
+            ) : (
+              <div className="w-[74px] h-[52px] rounded-[8px] overflow-hidden border border-white/10 bg-[#0d1016] shrink-0">
+                <img
+                  src={activeBonusBanner.imageUrl}
+                  alt={activeBonusBanner.gameTitle}
+                  className="w-full h-full object-cover object-left scale-[1.12]"
+                />
+              </div>
+            )}
             <div>
               <div className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#202225]'}`}>
-                [DAY 11 🎁] Adopt Me!
+                {activeBonusBanner.gameTitle}
               </div>
-              <div className="text-[12.5px] font-semibold text-[#335FFF]">+1 Pet Pen Slot</div>
+              <div className="text-[12.5px] font-semibold text-[#335FFF]">
+                {activeBonusBanner.bonusText}
+              </div>
               <div className={`text-[11.5px] mt-0.5 ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
                 Included automatically with an active Roblox Plus membership
               </div>
             </div>
           </div>
           <p className={`text-[13px] leading-relaxed ${isDark ? 'text-[#D1D5DB]' : 'text-[#393B3D]'}`}>
-            Subscribe to any Roblox Plus tier to unlock this personalized bonus item directly in
-            Adopt Me! on your next join.
+            Subscribe to any Roblox Plus tier to unlock this personalized bonus item directly in{' '}
+            {activeBonusBanner.label.replace(' (Default)', '')} on your next join.
           </p>
           <div className="flex justify-end gap-2">
             <button
@@ -614,7 +636,7 @@ export function InfoModal({
               </div>
               <div className="mt-1 inline-flex items-center gap-1.5">
                 <RobuxCoinIcon
-                  className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                  className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
                 />
                 <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
                   {robuxBalance.toLocaleString()}
@@ -694,10 +716,84 @@ export function InfoModal({
 
 type QuickPayStep = 'quick-pay' | 'working' | 'success';
 
-const SAVED_PAYMENT_METHODS = [
-  { id: 'visa-7236', brand: 'VISA', last4: '7236', exp: '06/28' },
-  { id: 'mc-4910', brand: 'MC', last4: '4910', exp: '11/27' },
+type PaymentBrandId = 'visa' | 'mastercard' | 'paypal' | 'discovery' | 'amex';
+
+const SAVED_PAYMENT_METHODS: {
+  id: PaymentBrandId;
+  label: string;
+  last4?: string;
+  exp?: string;
+  subtext?: string;
+}[] = [
+  { id: 'visa', label: 'Visa', last4: '7236', exp: '06/28' },
+  { id: 'mastercard', label: 'Mastercard', last4: '4910', exp: '11/27' },
+  { id: 'paypal', label: 'PayPal', subtext: 'Linked account' },
+  { id: 'discovery', label: 'Discovery', last4: '8421', exp: '09/29' },
+  { id: 'amex', label: 'American Express', last4: '1004', exp: '03/28' },
 ];
+
+function PaymentBrandBadge({ brand }: { brand: PaymentBrandId }) {
+  if (brand === 'visa') {
+    return (
+      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center shrink-0">
+        <span className="text-[#1434CB] text-[11px] font-black italic tracking-tight leading-none">
+          VISA
+        </span>
+      </span>
+    );
+  }
+  if (brand === 'mastercard') {
+    return (
+      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 32 20" className="w-[26px] h-[16px]" aria-hidden="true">
+          <circle cx="12" cy="10" r="7.5" fill="#EB001B" />
+          <circle cx="20" cy="10" r="7.5" fill="#F79E1B" fillOpacity="0.92" />
+        </svg>
+      </span>
+    );
+  }
+  if (brand === 'paypal') {
+    return (
+      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex flex-col items-center justify-center shrink-0 leading-none">
+        <svg viewBox="0 0 24 18" className="w-[14px] h-[12px]" aria-hidden="true">
+          <path
+            d="M7.5 2h5.2c2.5 0 4 1.2 3.6 3.5-.4 2.5-2.2 3.8-4.7 3.8H9.8l-.8 4.7H6.2L7.5 2Z"
+            fill="#003087"
+          />
+          <path
+            d="M10.1 5.2h4.6c2.1 0 3.3 1 3 3-.4 2.1-1.9 3.2-4 3.2h-1.6l-.7 4.2H9l1.1-10.4Z"
+            fill="#0079C1"
+          />
+        </svg>
+        <span className="text-[7px] font-extrabold italic tracking-tight text-[#003087] -mt-[1px]">
+          PayPal
+        </span>
+      </span>
+    );
+  }
+  if (brand === 'discovery') {
+    return (
+      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center relative overflow-hidden shrink-0">
+        <span className="text-[7px] font-black tracking-tight text-[#18191B] z-10 inline-flex items-center">
+          DISC
+          <span className="inline-block w-[5.5px] h-[5.5px] rounded-full bg-[#FF6000] mx-[0.5px]" />
+          VER
+        </span>
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-[5px] -right-[3px] w-[18px] h-[12px] rounded-tl-full bg-[#FF6000]"
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="w-[46px] h-[28px] rounded-[6px] border border-[#1E6CC2] bg-[#1F72C4] inline-flex items-center justify-center shrink-0">
+      <span className="text-white text-[8px] font-black tracking-tight leading-none">
+        AM EX
+      </span>
+    </span>
+  );
+}
 
 export function BuyRobuxPackageModal({
   pkg,
@@ -714,12 +810,14 @@ export function BuyRobuxPackageModal({
 }) {
   const [step, setStep] = useState<QuickPayStep>('quick-pay');
   const [paymentIdx, setPaymentIdx] = useState(0);
+  const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
   const [isHoldingPay, setIsHoldingPay] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
 
   const holdRafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number | null>(null);
   const workingTimerRef = useRef<number | null>(null);
+  const paymentPickerRef = useRef<HTMLDivElement | null>(null);
 
   const isDark = colorTheme === 'dark';
   const open = Boolean(pkg);
@@ -736,6 +834,7 @@ export function BuyRobuxPackageModal({
 
   useEffect(() => {
     cancelHoldPay();
+    setPaymentDropdownOpen(false);
     if (workingTimerRef.current !== null) {
       window.clearTimeout(workingTimerRef.current);
       workingTimerRef.current = null;
@@ -744,6 +843,17 @@ export function BuyRobuxPackageModal({
       setStep('quick-pay');
     }
   }, [open, pkg?.id]);
+
+  useEffect(() => {
+    if (!paymentDropdownOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (paymentPickerRef.current && !paymentPickerRef.current.contains(e.target as Node)) {
+        setPaymentDropdownOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutsideClick);
+    return () => window.removeEventListener('mousedown', handleOutsideClick);
+  }, [paymentDropdownOpen]);
 
   useEffect(() => {
     return () => {
@@ -831,7 +941,7 @@ export function BuyRobuxPackageModal({
                 exit={{ opacity: 0, scale: 0.95, y: 8 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
                 onClick={(e) => e.stopPropagation()}
-                className={`w-full max-w-[500px] rounded-[14px] border shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+                className={`w-full max-w-[500px] rounded-[14px] border shadow-[0_24px_64px_rgba(0,0,0,0.28)] ${
                   isDark
                     ? 'bg-[#171B24] border-[#2A3142] text-[#F3F4F6]'
                     : 'bg-white border-[#dcdfe6] text-[#202225]'
@@ -859,7 +969,7 @@ export function BuyRobuxPackageModal({
                   <div className="flex items-center gap-3.5 py-2.5">
                     <RobuxCoinIcon
                       className={`w-[36px] h-[36px] shrink-0 ${
-                        isDark ? 'invert brightness-200' : ''
+                        isDark ? 'brightness-0 invert' : ''
                       }`}
                     />
                     <div>
@@ -906,39 +1016,111 @@ export function BuyRobuxPackageModal({
                   </div>
 
                   {/* Saved Payment Method Selector */}
-                  <div className="mt-1 space-y-2">
+                  <div ref={paymentPickerRef} className="mt-1 space-y-2 relative">
                     <div className={`text-[13px] ${isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'}`}>
                       The amount will be charged to:
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => setPaymentIdx((i) => i + 1)}
+                      onClick={() => setPaymentDropdownOpen((v) => !v)}
+                      aria-expanded={paymentDropdownOpen}
+                      aria-haspopup="listbox"
                       className={`w-full h-[46px] px-3.5 rounded-[10px] border flex items-center justify-between transition-colors cursor-pointer ${
                         isDark
                           ? 'bg-[#11141B] border-[#323A4D] hover:border-[#4D77FF]'
                           : 'bg-white border-[#8e9297] hover:border-[#202225]'
                       }`}
                     >
-                      <div className="flex items-center gap-3 text-[14px]">
-                        <span className="px-2 py-0.5 rounded-[4px] border border-[#d6dce8] bg-[#f7f9fc] text-[#1A1F71] text-[10.5px] font-extrabold italic tracking-tight">
-                          {activePayment.brand}
-                        </span>
-                        <span className="font-semibold tracking-wider tabular-nums">
-                          ****{activePayment.last4}
-                        </span>
-                        <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
-                          Exp: {activePayment.exp}
-                        </span>
+                      <div className="flex items-center gap-3 text-[14px] min-w-0">
+                        <PaymentBrandBadge brand={activePayment.id} />
+                        {activePayment.last4 ? (
+                          <>
+                            <span className="font-semibold tracking-wider tabular-nums">
+                              ****{activePayment.last4}
+                            </span>
+                            <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
+                              Exp: {activePayment.exp}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold">{activePayment.label}</span>
+                            {activePayment.subtext && (
+                              <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
+                                {activePayment.subtext}
+                              </span>
+                            )}
+                          </>
+                        )}
                       </div>
                       <ChevronDown
-                        className={`w-4 h-4 ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}
+                        className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+                          paymentDropdownOpen ? 'rotate-180' : ''
+                        } ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}
                       />
                     </button>
 
+                    <AnimatePresence>
+                      {paymentDropdownOpen && (
+                        <motion.div
+                          role="listbox"
+                          aria-label="Select payment method"
+                          initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                          transition={{ duration: 0.14 }}
+                          className={`absolute left-0 right-0 top-[76px] z-30 rounded-[12px] border py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.22)] ${
+                            isDark
+                              ? 'bg-[#171B24] border-[#323A4D]'
+                              : 'bg-white border-[#d2d5dc]'
+                          }`}
+                        >
+                          {SAVED_PAYMENT_METHODS.map((method, idx) => {
+                            const selected = activePayment.id === method.id;
+                            return (
+                              <button
+                                key={method.id}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => {
+                                  setPaymentIdx(idx);
+                                  setPaymentDropdownOpen(false);
+                                }}
+                                className={`w-full px-4 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                                  selected
+                                    ? isDark
+                                      ? 'bg-[#222836]'
+                                      : 'bg-[#f3f5f8]'
+                                    : isDark
+                                      ? 'hover:bg-[#1E2432]'
+                                      : 'hover:bg-[#f6f7f9]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-3.5">
+                                  <PaymentBrandBadge brand={method.id} />
+                                  <span
+                                    className={`text-[14.5px] font-normal ${
+                                      isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                                    }`}
+                                  >
+                                    {method.label}
+                                  </span>
+                                </div>
+                                {selected && (
+                                  <Check className="w-4 h-4 text-[#2558FF] shrink-0" strokeWidth={2.5} />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
                     <button
                       type="button"
-                      onClick={() => setPaymentIdx((i) => i + 1)}
+                      onClick={() => setPaymentDropdownOpen((v) => !v)}
                       className="text-[13px] font-medium text-[#0066cc] hover:underline cursor-pointer"
                     >
                       Use a different payment method
@@ -1187,7 +1369,7 @@ export function BuyRobuxPackageModal({
                         }`}
                       >
                         <RobuxCoinIcon
-                          className={`w-[14px] h-[14px] ${isDark ? 'invert brightness-200' : ''}`}
+                          className={`w-[14px] h-[14px] ${isDark ? 'brightness-0 invert' : ''}`}
                         />
                         <span>+{pkg.amount.toLocaleString()} Robux</span>
                       </div>
@@ -1304,7 +1486,7 @@ export function ChatDrawer({
                 src="/assets/ui/icon-chat-compose.png"
                 alt=""
                 className={`w-[18px] h-[18px] object-contain select-none ${
-                  isDark ? 'invert brightness-200' : ''
+                  isDark ? 'brightness-0 invert' : ''
                 }`}
                 draggable={false}
               />

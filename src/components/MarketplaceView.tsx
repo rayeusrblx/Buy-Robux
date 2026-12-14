@@ -396,7 +396,7 @@ export function MarketplaceView({
             </span>
             <div className="inline-flex items-center gap-1.5">
               <RobuxCoinIcon
-                className={`w-[18px] h-[18px] ${isDark ? 'invert brightness-200' : ''}`}
+                className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
               />
               <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
                 {selectedItem.price === 0 ? 'Free' : selectedItem.price.toLocaleString()}
@@ -618,7 +618,7 @@ export function MarketplaceView({
                 {item.price > 0 && (
                   <div className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] font-semibold">
                     <RobuxCoinIcon
-                      className={`w-[13px] h-[13px] ${isDark ? 'invert brightness-200' : ''}`}
+                      className={`w-[13px] h-[13px] ${isDark ? 'brightness-0 invert' : ''}`}
                     />
                     <span className="tabular-nums">{item.price.toLocaleString()}</span>
                   </div>
@@ -665,7 +665,7 @@ export function MarketplaceView({
                   {buyModalStep === 'insufficient-robux' && (
                     <div className="inline-flex items-center gap-1.5">
                       <RobuxCoinIcon
-                        className={`w-[17px] h-[17px] ${isDark ? 'invert brightness-200' : ''}`}
+                        className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
                       />
                       <span className="font-['Montserrat',sans-serif] text-[14.5px] font-semibold tabular-nums">
                         {formatRobuxDisplay(robuxBalance, compactBalance)}
@@ -745,7 +745,7 @@ export function MarketplaceView({
                         <span className="inline-flex items-center gap-1">
                           <RobuxCoinIcon
                             className={`w-[15px] h-[15px] ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
@@ -761,7 +761,7 @@ export function MarketplaceView({
                           >
                             <RobuxCoinIcon
                               className={`w-[14px] h-[14px] opacity-60 ${
-                                isDark ? 'invert brightness-200' : ''
+                                isDark ? 'brightness-0 invert' : ''
                               }`}
                             />
                             <span className="font-['Montserrat',sans-serif] text-[13.5px] font-medium line-through tabular-nums">
@@ -789,13 +789,13 @@ export function MarketplaceView({
                         <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
                           <RobloxPlusHexIcon
                             className={`w-[15px] h-[15px] opacity-75 ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span>Saving</span>
                           <RobuxCoinIcon
                             className={`w-[14px] h-[14px] ${
-                              isDark ? 'invert brightness-200' : ''
+                              isDark ? 'brightness-0 invert' : ''
                             }`}
                           />
                           <span className="font-bold tabular-nums">
@@ -827,7 +827,7 @@ export function MarketplaceView({
                             <span className="inline-flex items-center gap-1 tabular-nums">
                               <RobuxCoinIcon
                                 className={`w-[14px] h-[14px] opacity-80 ${
-                                  isDark ? 'invert brightness-200' : ''
+                                  isDark ? 'brightness-0 invert' : ''
                                 }`}
                               />
                               <span>{selectedItem.price.toLocaleString()}</span>
@@ -842,7 +842,7 @@ export function MarketplaceView({
                               <span>-</span>
                               <RobuxCoinIcon
                                 className={`w-[14px] h-[14px] opacity-80 ${
-                                  isDark ? 'invert brightness-200' : ''
+                                  isDark ? 'brightness-0 invert' : ''
                                 }`}
                               />
                               <span>{plusSavings.toLocaleString()}</span>
@@ -860,7 +860,7 @@ export function MarketplaceView({
                             <span className="inline-flex items-center gap-1 tabular-nums">
                               <RobuxCoinIcon
                                 className={`w-[14px] h-[14px] ${
-                                  isDark ? 'invert brightness-200' : ''
+                                  isDark ? 'brightness-0 invert' : ''
                                 }`}
                               />
                               <span>{discountedTotal.toLocaleString()}</span>
@@ -897,7 +897,7 @@ export function MarketplaceView({
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <RobloxPlusHexIcon
                           className={`w-[17px] h-[17px] shrink-0 ${
-                            isDark ? 'invert brightness-200 opacity-85' : 'opacity-80'
+                            isDark ? 'brightness-0 invert opacity-85' : 'opacity-80'
                           }`}
                         />
                         <span className="text-[13.5px] font-medium truncate">

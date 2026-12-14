@@ -42,6 +42,8 @@ import { CreateHubView } from './components/CreateHubView';
 import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchView';
 import { TransactionsView } from './components/TransactionsView';
 import {
+  BONUS_BANNER_PRESETS,
+  BonusBannerId,
   BuyRobuxUiStyle,
   ConfirmationTickColor,
   DevicePreviewMode,
@@ -145,6 +147,7 @@ export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
   const [uiDesignMode, setUiDesignMode] = useState<UiDesignMode>('normal');
+  const [bonusBanner, setBonusBanner] = useState<BonusBannerId>('adopt-me');
   const [bundleGiftingEnabled, setBundleGiftingEnabled] = useState<boolean>(true);
   const [persistItemOwned, setPersistItemOwned] = useState<boolean>(true);
   const [ownedMarketplaceIds, setOwnedMarketplaceIds] = useState<string[]>([]);
@@ -171,6 +174,8 @@ export default function App() {
       ? accessKeys.find((k) => k.id === unlockedAccessKey.id) ?? unlockedAccessKey
       : null);
   const isWebsiteUnlocked = activeAccessKey !== null;
+  const activeBonusBanner =
+    BONUS_BANNER_PRESETS.find((b) => b.id === bonusBanner) ?? BONUS_BANNER_PRESETS[0];
 
   const isDark = colorTheme === 'dark';
 
@@ -1029,7 +1034,7 @@ export default function App() {
                   src="/assets/ui/pill-robux.png"
                   alt=""
                   className={`w-[22px] h-[22px] object-contain select-none ${
-                    isDark ? 'invert brightness-200' : ''
+                    isDark ? 'brightness-0 invert' : ''
                   }`}
                   draggable={false}
                 />
@@ -1060,7 +1065,7 @@ export default function App() {
                   src="/assets/ui/pill-send.png"
                   alt=""
                   className={`w-[12px] h-[12px] object-contain select-none ${
-                    isDark ? 'invert brightness-200' : ''
+                    isDark ? 'brightness-0 invert' : ''
                   }`}
                   draggable={false}
                 />
@@ -1318,7 +1323,7 @@ export default function App() {
                 <section aria-labelledby="new-on-roblox-heading">
                   <div className="flex items-center justify-between gap-4 mb-3.5">
                     <div className="flex items-center gap-2">
-                      <span className={isDark ? 'invert brightness-200 inline-flex' : 'inline-flex'}>
+                      <span className={isDark ? 'brightness-0 invert inline-flex' : 'inline-flex'}>
                         <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
                       </span>
                       <h2
@@ -1417,17 +1422,19 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setInfoModalMode('adopt-me')}
-                    aria-label="Adopt Me! +1 Pet Pen Slot Bonus Item"
-                    className={`relative rounded-b-none border border-b-0 overflow-hidden w-full block cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff] ${
+                    aria-label={`${activeBonusBanner.gameTitle} ${activeBonusBanner.bonusText} Bonus Item`}
+                    className={`relative rounded-b-none border border-b-0 overflow-hidden w-full block cursor-pointer group bg-[#0d1016] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335fff] ${
+                      activeBonusBanner.aspectClass
+                    } ${
                       uiDesignMode === 'mali' ? 'rounded-t-[22px]' : 'rounded-t-[12px]'
                     } ${
                       isDark ? 'border-[#262B38]' : 'border-[var(--rblx-card-border)]'
                     }`}
                   >
                     <img
-                      src="/assets/aistudio/Screenshot_2026-12-11_161732_06029ab5.png"
-                      alt="[DAY 11 🎁] Adopt Me! +1 Pet Pen Slot"
-                      className="w-full h-auto block select-none transition-transform duration-200 group-hover:scale-[1.005]"
+                      src={activeBonusBanner.imageUrl}
+                      alt={`${activeBonusBanner.gameTitle} ${activeBonusBanner.bonusText}`}
+                      className={`block select-none transition-transform duration-200 ${activeBonusBanner.imageClassName}`}
                       draggable={false}
                     />
                   </button>
@@ -1546,6 +1553,7 @@ export default function App() {
         displayName={displayName}
         avatarUrl={avatarUrl}
         robuxBalance={robuxBalance}
+        bonusBanner={bonusBanner}
         colorTheme={colorTheme}
         onClose={() => setInfoModalMode(null)}
         onSubscribePlus={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
@@ -1674,6 +1682,8 @@ export default function App() {
         }}
         uiDesignMode={uiDesignMode}
         onChangeUiDesignMode={(mode) => setUiDesignMode(mode)}
+        bonusBanner={bonusBanner}
+        onChangeBonusBanner={(banner) => setBonusBanner(banner)}
         bundleGiftingEnabled={bundleGiftingEnabled}
         onToggleBundleGifting={(enabled) => setBundleGiftingEnabled(enabled)}
         persistItemOwned={persistItemOwned}

@@ -801,7 +801,7 @@ export function AdminPanelModal({
                             isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                           }`}
                         >
-                          Show Roblox+ member icon next to username
+                          Show Roblox+ icon &amp; enable 10% Marketplace discount
                         </div>
                       </div>
                     </div>

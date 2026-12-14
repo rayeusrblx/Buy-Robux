@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
@@ -16,6 +17,7 @@ import {
   RobuxCoinIcon,
   VerifiedBadgeIcon,
 } from './RobloxIcons';
+import { formatRobuxDisplay } from './AdminPanelModal';
 import { FeaturedBundleId, GiftButtonColor, UiDesignMode } from '../data/themes';
 
 export interface MarketplaceItem {
@@ -167,6 +169,8 @@ export const MARKETPLACE_RECOMMENDATIONS: MarketplaceItem[] = [
 
 interface MarketplaceViewProps {
   robuxBalance: number;
+  compactBalance?: boolean;
+  hasRobloxPlus?: boolean;
   colorTheme: 'light' | 'dark';
   giftButtonColor?: GiftButtonColor;
   featuredBundle?: FeaturedBundleId;
@@ -177,10 +181,13 @@ interface MarketplaceViewProps {
   onToggleCartItem: (itemId: string) => void;
   onBuyItem: (item: MarketplaceItem, chargedPrice?: number) => boolean;
   onOpenGiftModal: (item: MarketplaceItem) => void;
+  onNavigateToBuyRobux?: () => void;
 }
 
 export function MarketplaceView({
   robuxBalance,
+  compactBalance = false,
+  hasRobloxPlus = true,
   colorTheme,
   giftButtonColor = 'green',
   featuredBundle = 'korblox-deathspeaker',
@@ -191,6 +198,7 @@ export function MarketplaceView({
   onToggleCartItem,
   onBuyItem,
   onOpenGiftModal,
+  onNavigateToBuyRobux,
 }: MarketplaceViewProps) {
   const featuredItem =
     featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER;
@@ -199,20 +207,18 @@ export function MarketplaceView({
   const [favorited, setFavorited] = useState(false);
   const [tryOnActive, setTryOnActive] = useState(false);
   const [is3D, setIs3D] = useState(false);
-  const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
   const [buyModalOpen, setBuyModalOpen] = useState(false);
+  const [buyModalStep, setBuyModalStep] = useState<'confirm' | 'insufficient-robux'>('confirm');
   const [plusBreakdownOpen, setPlusBreakdownOpen] = useState(false);
-  const [modalBuyError, setModalBuyError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedItem(
       featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER
     );
-    setBuyFeedback(null);
     setTryOnActive(false);
     setBuyModalOpen(false);
+    setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
-    setModalBuyError(null);
   }, [featuredBundle]);
 
   const isDark = colorTheme === 'dark';
@@ -223,22 +229,21 @@ export function MarketplaceView({
     selectedItem.id === KORBLOX_DEATHSPEAKER.id || selectedItem.id === HEADLESS_HORSEMAN.id;
   const showGiftButton = !isKorbloxOrHeadless || bundleGiftingEnabled;
 
-  const plusSavings = selectedItem.price > 0 ? Math.round(selectedItem.price * 0.1) : 0;
+  const plusSavings =
+    hasRobloxPlus && selectedItem.price > 0 ? Math.round(selectedItem.price * 0.1) : 0;
   const discountedTotal = Math.max(0, selectedItem.price - plusSavings);
 
   const handleSelectItem = (item: MarketplaceItem) => {
     setSelectedItem(item);
-    setBuyFeedback(null);
     setTryOnActive(false);
     setBuyModalOpen(false);
+    setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
-    setModalBuyError(null);
   };
 
   const handleOpenBuyModal = () => {
     if (isOwned) return;
-    setBuyFeedback(null);
-    setModalBuyError(null);
+    setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
     setBuyModalOpen(true);
   };
@@ -246,15 +251,14 @@ export function MarketplaceView({
   const handleConfirmModalBuy = () => {
     if (isOwned) return;
     if (robuxBalance < discountedTotal) {
-      setModalBuyError(`Need ${(discountedTotal - robuxBalance).toLocaleString()} more R$`);
+      setBuyModalStep('insufficient-robux');
       return;
     }
     const ok = onBuyItem(selectedItem, discountedTotal);
     if (ok) {
       setBuyModalOpen(false);
+      setBuyModalStep('confirm');
       setPlusBreakdownOpen(false);
-      setModalBuyError(null);
-      setBuyFeedback(null);
     }
   };
 
@@ -514,12 +518,6 @@ export function MarketplaceView({
                 <span>Gift</span>
               </button>
             )}
-
-            {buyFeedback && (
-              <div className="text-[12.5px] font-semibold text-[#ef4444]">
-                {buyFeedback}
-              </div>
-            )}
           </div>
 
           {/* Item Metadata Table */}
@@ -663,189 +661,262 @@ export function MarketplaceView({
               {/* Modal Header */}
               <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
                 <h2 className="text-[18px] font-bold tracking-[-0.015em]">Buy item</h2>
-                <button
-                  type="button"
-                  onClick={() => setBuyModalOpen(false)}
-                  aria-label="Close Buy item"
-                  className={`w-[28px] h-[28px] rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
-                    isDark
-                      ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
-                      : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
-                  }`}
-                >
-                  <X className="w-[18px] h-[18px]" strokeWidth={2} />
-                </button>
+                <div className="flex items-center gap-3">
+                  {buyModalStep === 'insufficient-robux' && (
+                    <div className="inline-flex items-center gap-1.5">
+                      <RobuxCoinIcon
+                        className={`w-[17px] h-[17px] ${isDark ? 'invert brightness-200' : ''}`}
+                      />
+                      <span className="font-['Montserrat',sans-serif] text-[14.5px] font-semibold tabular-nums">
+                        {formatRobuxDisplay(robuxBalance, compactBalance)}
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setBuyModalOpen(false)}
+                    aria-label="Close Buy item"
+                    className={`w-[28px] h-[28px] rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
+                      isDark
+                        ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
+                        : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
+                    }`}
+                  >
+                    <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                  </button>
+                </div>
               </div>
 
-              <div className="px-5 pb-5 space-y-4">
-                {/* Item Row */}
-                <div className="flex items-center gap-3.5">
-                  <div className="w-[64px] h-[64px] rounded-[10px] flex items-center justify-center shrink-0 overflow-hidden">
-                    <img
-                      src={selectedItem.imageUrl}
-                      alt={selectedItem.name}
-                      draggable={false}
-                      className="max-w-full max-h-full object-contain select-none"
-                    />
-                  </div>
+              {buyModalStep === 'insufficient-robux' ? (
+                <div className="px-6 pb-6 pt-5 flex flex-col items-center text-center">
+                  <AlertTriangle
+                    className={`w-[50px] h-[50px] mb-3.5 ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
+                    }`}
+                    strokeWidth={1.6}
+                  />
 
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-bold leading-snug truncate">
-                      {selectedItem.name}
-                    </div>
-                    <div
-                      className={`text-[13px] mt-0.5 ${
-                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                      }`}
-                    >
-                      Permanent
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1">
-                        <RobuxCoinIcon
-                          className={`w-[15px] h-[15px] ${
-                            isDark ? 'invert brightness-200' : ''
-                          }`}
-                        />
-                        <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
-                          {discountedTotal === 0 ? 'Free' : discountedTotal.toLocaleString()}
-                        </span>
-                      </span>
+                  <p
+                    className={`text-[14.5px] leading-snug mb-6 ${
+                      isDark ? 'text-[#E5E7EB]' : 'text-[#393B3D]'
+                    }`}
+                  >
+                    Buy {Math.max(1, discountedTotal - robuxBalance).toLocaleString()} Robux to complete this transaction.
+                  </p>
 
-                      {plusSavings > 0 && (
-                        <span
-                          className={`inline-flex items-center gap-1 ${
-                            isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
-                          }`}
-                        >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuyModalOpen(false);
+                      onNavigateToBuyRobux?.();
+                    }}
+                    className={`w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[14.5px] font-bold transition-colors cursor-pointer ${
+                      isMali ? 'rblx-mali-btn-primary' : ''
+                    }`}
+                  >
+                    Buy
+                  </button>
+                </div>
+              ) : (
+                <div className="px-5 pb-5 space-y-4">
+                  {/* Item Row */}
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-[64px] h-[64px] rounded-[10px] flex items-center justify-center shrink-0 overflow-hidden">
+                      <img
+                        src={selectedItem.imageUrl}
+                        alt={selectedItem.name}
+                        draggable={false}
+                        className="max-w-full max-h-full object-contain select-none"
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-bold leading-snug truncate">
+                        {selectedItem.name}
+                      </div>
+                      <div
+                        className={`text-[13px] mt-0.5 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Permanent
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1">
                           <RobuxCoinIcon
-                            className={`w-[14px] h-[14px] opacity-60 ${
+                            className={`w-[15px] h-[15px] ${
                               isDark ? 'invert brightness-200' : ''
                             }`}
                           />
-                          <span className="font-['Montserrat',sans-serif] text-[13.5px] font-medium line-through tabular-nums">
-                            {selectedItem.price.toLocaleString()}
+                          <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
+                            {discountedTotal === 0 ? 'Free' : discountedTotal.toLocaleString()}
                           </span>
                         </span>
-                      )}
+
+                        {plusSavings > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 ${
+                              isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                            }`}
+                          >
+                            <RobuxCoinIcon
+                              className={`w-[14px] h-[14px] opacity-60 ${
+                                isDark ? 'invert brightness-200' : ''
+                              }`}
+                            />
+                            <span className="font-['Montserrat',sans-serif] text-[13.5px] font-medium line-through tabular-nums">
+                              {selectedItem.price.toLocaleString()}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Expandable "Saving X with Plus" Accordion */}
-                {plusSavings > 0 && (
-                  <div
-                    className={`rounded-[10px] border transition-colors ${
-                      isDark ? 'border-[#2A3142] bg-[#121620]' : 'border-[#E5E7EB] bg-white'
+                  {/* Expandable "Saving X with Plus" Accordion */}
+                  {plusSavings > 0 && (
+                    <div
+                      className={`rounded-[10px] border transition-colors ${
+                        isDark ? 'border-[#2A3142] bg-[#121620]' : 'border-[#E5E7EB] bg-white'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPlusBreakdownOpen((v) => !v)}
+                        aria-expanded={plusBreakdownOpen}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
+                          <RobloxPlusHexIcon
+                            className={`w-[15px] h-[15px] opacity-75 ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span>Saving</span>
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span className="font-bold tabular-nums">
+                            {plusSavings.toLocaleString()}
+                          </span>
+                          <span>with Plus</span>
+                        </span>
+                        {plusBreakdownOpen ? (
+                          <ChevronUp
+                            className={`w-4 h-4 shrink-0 ${
+                              isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                            }`}
+                          />
+                        ) : (
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 ${
+                              isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                            }`}
+                          />
+                        )}
+                      </button>
+
+                      {plusBreakdownOpen && (
+                        <div className="px-3.5 pb-3 pt-0.5 space-y-2 text-[13px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
+                              Subtotal
+                            </span>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <RobuxCoinIcon
+                                className={`w-[14px] h-[14px] opacity-80 ${
+                                  isDark ? 'invert brightness-200' : ''
+                                }`}
+                              />
+                              <span>{selectedItem.price.toLocaleString()}</span>
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
+                              Plus benefit (10% off)
+                            </span>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <span>-</span>
+                              <RobuxCoinIcon
+                                className={`w-[14px] h-[14px] opacity-80 ${
+                                  isDark ? 'invert brightness-200' : ''
+                                }`}
+                              />
+                              <span>{plusSavings.toLocaleString()}</span>
+                            </span>
+                          </div>
+
+                          <div
+                            className={`border-t my-1 ${
+                              isDark ? 'border-[#252B3B]' : 'border-[#E5E7EB]'
+                            }`}
+                          />
+
+                          <div className="flex items-center justify-between gap-2 font-semibold">
+                            <span>Total</span>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <RobuxCoinIcon
+                                className={`w-[14px] h-[14px] ${
+                                  isDark ? 'invert brightness-200' : ''
+                                }`}
+                              />
+                              <span>{discountedTotal.toLocaleString()}</span>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmModalBuy}
+                    className={`w-full h-[40px] rounded-[8px] bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white text-[14.5px] font-bold transition-colors cursor-pointer ${
+                      isMali ? 'rblx-mali-btn-primary' : ''
                     }`}
                   >
+                    Buy
+                  </button>
+
+                  {!hasRobloxPlus && selectedItem.price > 0 && (
                     <button
                       type="button"
-                      onClick={() => setPlusBreakdownOpen((v) => !v)}
-                      aria-expanded={plusBreakdownOpen}
-                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      onClick={() => {
+                        setBuyModalOpen(false);
+                        onNavigateToBuyRobux?.();
+                      }}
+                      className={`w-full rounded-[10px] border px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#121620] hover:bg-[#191F2E] border-[#2A3142] text-[#F3F4F6]'
+                          : 'bg-[#F7F8FA] hover:bg-[#EFEFF4] border-[#E5E7EB] text-[#202225]'
+                      }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
+                      <span className="inline-flex items-center gap-2 min-w-0">
                         <RobloxPlusHexIcon
-                          className={`w-[15px] h-[15px] opacity-75 ${
-                            isDark ? 'invert brightness-200' : ''
+                          className={`w-[17px] h-[17px] shrink-0 ${
+                            isDark ? 'invert brightness-200 opacity-85' : 'opacity-80'
                           }`}
                         />
-                        <span>Saving</span>
-                        <RobuxCoinIcon
-                          className={`w-[14px] h-[14px] ${
-                            isDark ? 'invert brightness-200' : ''
-                          }`}
-                        />
-                        <span className="font-bold tabular-nums">
-                          {plusSavings.toLocaleString()}
+                        <span className="text-[13.5px] font-medium truncate">
+                          Get 10% off with Roblox Plus
                         </span>
-                        <span>with Plus</span>
                       </span>
-                      {plusBreakdownOpen ? (
-                        <ChevronUp
-                          className={`w-4 h-4 shrink-0 ${
-                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                          }`}
-                        />
-                      ) : (
-                        <ChevronDown
-                          className={`w-4 h-4 shrink-0 ${
-                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-                          }`}
-                        />
-                      )}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-bold leading-snug shrink-0 ${
+                          isDark
+                            ? 'bg-white text-[#171B24]'
+                            : 'bg-[#1F2124] text-white'
+                        }`}
+                      >
+                        New
+                      </span>
                     </button>
-
-                    {plusBreakdownOpen && (
-                      <div className="px-3.5 pb-3 pt-0.5 space-y-2 text-[13px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
-                            Subtotal
-                          </span>
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <RobuxCoinIcon
-                              className={`w-[14px] h-[14px] opacity-80 ${
-                                isDark ? 'invert brightness-200' : ''
-                              }`}
-                            />
-                            <span>{selectedItem.price.toLocaleString()}</span>
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
-                            Plus benefit (10% off)
-                          </span>
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <span>-</span>
-                            <RobuxCoinIcon
-                              className={`w-[14px] h-[14px] opacity-80 ${
-                                isDark ? 'invert brightness-200' : ''
-                              }`}
-                            />
-                            <span>{plusSavings.toLocaleString()}</span>
-                          </span>
-                        </div>
-
-                        <div
-                          className={`border-t my-1 ${
-                            isDark ? 'border-[#252B3B]' : 'border-[#E5E7EB]'
-                          }`}
-                        />
-
-                        <div className="flex items-center justify-between gap-2 font-semibold">
-                          <span>Total</span>
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <RobuxCoinIcon
-                              className={`w-[14px] h-[14px] ${
-                                isDark ? 'invert brightness-200' : ''
-                              }`}
-                            />
-                            <span>{discountedTotal.toLocaleString()}</span>
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {modalBuyError && (
-                  <div className="text-[12.5px] font-semibold text-[#ef4444] text-center">
-                    {modalBuyError}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleConfirmModalBuy}
-                  className={`w-full h-[40px] rounded-[8px] bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white text-[14.5px] font-bold transition-colors cursor-pointer ${
-                    isMali ? 'rblx-mali-btn-primary' : ''
-                  }`}
-                >
-                  Buy
-                </button>
-              </div>
+                  )}
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}

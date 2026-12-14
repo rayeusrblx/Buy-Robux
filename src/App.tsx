@@ -140,6 +140,8 @@ export default function App() {
   const [marketplaceCartIds, setMarketplaceCartIds] = useState<string[]>([]);
   const [marketplacePurchasedVisible, setMarketplacePurchasedVisible] = useState<boolean>(false);
   const purchasedToastTimerRef = React.useRef<number | null>(null);
+  const unlockIntroVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const prevWebsiteUnlockedRef = React.useRef<boolean>(false);
 
   // Website Access Key Gate state (synced globally via backend / Worker KV)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
@@ -182,6 +184,72 @@ export default function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const wasUnlocked = prevWebsiteUnlockedRef.current;
+    prevWebsiteUnlockedRef.current = isWebsiteUnlocked;
+    const video = unlockIntroVideoRef.current;
+    if (!video) return;
+
+    if (!isWebsiteUnlocked) {
+      if (wasUnlocked) {
+        video.pause();
+        try {
+          video.currentTime = 0;
+        } catch {
+          // Ignore seek errors before metadata loads
+        }
+      }
+      return;
+    }
+
+    if (wasUnlocked) return;
+
+    let cancelled = false;
+    let removeRetryListeners: (() => void) | null = null;
+
+    const attemptPlay = () => {
+      if (cancelled) return;
+      try {
+        video.muted = false;
+        video.volume = 1;
+        video.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (cancelled || removeRetryListeners) return;
+          const retryOnGesture = () => {
+            if (cancelled) return;
+            try {
+              video.muted = false;
+              video.volume = 1;
+              video.currentTime = 0;
+            } catch {
+              // Ignore seek errors
+            }
+            void video.play().catch(() => {});
+            removeRetryListeners?.();
+            removeRetryListeners = null;
+          };
+          window.addEventListener('pointerdown', retryOnGesture, { once: true });
+          window.addEventListener('keydown', retryOnGesture, { once: true });
+          removeRetryListeners = () => {
+            window.removeEventListener('pointerdown', retryOnGesture);
+            window.removeEventListener('keydown', retryOnGesture);
+          };
+        });
+      }
+    };
+
+    attemptPlay();
+    return () => {
+      cancelled = true;
+      removeRetryListeners?.();
+    };
+  }, [isWebsiteUnlocked]);
 
   const triggerMarketplacePurchasedBanner = () => {
     setMarketplacePurchasedVisible(true);
@@ -611,6 +679,7 @@ export default function App() {
 
   const handleConfirmPlan = (plan: MembershipPlan) => {
     setActivePlanId(plan.id);
+    setRobloxPlusBadge(true);
     if (plan.monthlyRobux > 0) {
       setRobuxBalance((prev) => prev + plan.monthlyRobux);
     }
@@ -826,6 +895,17 @@ export default function App() {
         isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
+      {/* Hidden Corner Video (Audio Plays Once After Key Access Unlock) */}
+      <video
+        ref={unlockIntroVideoRef}
+        src="/assets/aistudio/lv_0_20261214183511_580d6f19.mp4"
+        preload="auto"
+        playsInline
+        aria-hidden="true"
+        tabIndex={-1}
+        className="fixed bottom-0 right-0 w-px h-px opacity-0 pointer-events-none select-none overflow-hidden"
+      />
+
       {/* Full-Screen Key Gate Blocking Website Until Unlocked */}
       <KeyAccessGate
         open={!isWebsiteUnlocked}
@@ -1101,22 +1181,22 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* Marketplace "Purchased!" Notification Banner (Full-width white bar matching Roblox) */}
+          {/* Marketplace "Purchased!" Notification Toast (Normal centered size) */}
           <AnimatePresence>
             {marketplacePurchasedVisible && (
               <motion.div
                 key="marketplace-purchased-banner"
                 role="status"
-                initial={{ opacity: 0, y: -14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -14 }}
+                initial={{ opacity: 0, y: -14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -14, scale: 0.96 }}
                 transition={{ duration: 0.18 }}
                 className={`fixed ${
-                  uiDesignMode === 'mali' ? 'top-[48px]' : 'top-[42px]'
-                } inset-x-2 sm:inset-x-3 z-[95] pointer-events-none`}
+                  uiDesignMode === 'mali' ? 'top-[52px]' : 'top-[48px]'
+                } left-1/2 -translate-x-1/2 z-[95] pointer-events-none`}
               >
                 <div
-                  className={`w-full rounded-[10px] px-4 py-3 flex items-center gap-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)] border ${
+                  className={`min-w-[230px] max-w-[calc(100vw-32px)] rounded-[10px] px-5 py-2.5 flex items-center gap-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)] border ${
                     isDark
                       ? 'bg-[#171B24] border-[#2A3142] text-white'
                       : 'bg-white border-[#E5E7EB]/90 text-[#232527]'
@@ -1178,6 +1258,8 @@ export default function App() {
           ) : activeTopTab === 'Marketplace' ? (
             <MarketplaceView
               robuxBalance={robuxBalance}
+              compactBalance={compactBalance}
+              hasRobloxPlus={robloxPlusBadge}
               colorTheme={colorTheme}
               giftButtonColor={giftButtonColor}
               featuredBundle={featuredBundle}
@@ -1203,6 +1285,12 @@ export default function App() {
                 return true;
               }}
               onOpenGiftModal={(item) => setGiftItemTarget(item)}
+              onNavigateToBuyRobux={() => {
+                setPeopleSearchQuery(null);
+                setTransactionsViewOpen(false);
+                setActiveTopTab('Robux');
+                setActiveSidebarNav('roblox-plus');
+              }}
             />
           ) : transactionsViewOpen ? (
             <TransactionsView
@@ -1454,6 +1542,12 @@ export default function App() {
           setSendRobuxRecipient(null);
         }}
         onSend={handleSendRobux}
+        onNavigateToBuyRobux={() => {
+          setPeopleSearchQuery(null);
+          setTransactionsViewOpen(false);
+          setActiveTopTab('Robux');
+          setActiveSidebarNav('roblox-plus');
+        }}
       />
 
       <GiftItemModal
@@ -1468,6 +1562,12 @@ export default function App() {
           if (robuxBalance < item.price) return;
           setRobuxBalance((prev) => prev - item.price);
           setOutgoingRobux((prev) => prev + item.price);
+        }}
+        onNavigateToBuyRobux={() => {
+          setPeopleSearchQuery(null);
+          setTransactionsViewOpen(false);
+          setActiveTopTab('Robux');
+          setActiveSidebarNav('roblox-plus');
         }}
       />
 
@@ -1548,6 +1648,7 @@ export default function App() {
         onSyncFromRoblox={handleSyncFromRoblox}
         onSelectPlanId={(planId) => {
           setActivePlanId(planId);
+          setRobloxPlusBadge(Boolean(planId));
           showToast(planId ? `Activated plan: ${planId}.` : 'Cleared active plan.');
         }}
         onAddFriend={handleAddAdminFriend}

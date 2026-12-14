@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Calendar, Check, Info, Search, Users, X } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Info, Search, Users, X } from 'lucide-react';
 import { AdminFriend, ConfirmationStyle, formatRobuxDisplay } from './AdminPanelModal';
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
 import { ConfirmationTickColor } from '../data/themes';
@@ -35,7 +35,12 @@ interface UserApiDetail {
   friendsCount: number | null;
 }
 
-type ModalStep = 'pick-recipient' | 'enter-amount' | 'confirm-send' | 'success';
+type ModalStep =
+  | 'pick-recipient'
+  | 'enter-amount'
+  | 'confirm-send'
+  | 'insufficient-robux'
+  | 'success';
 
 interface SendRobuxModalProps {
   open: boolean;
@@ -48,6 +53,7 @@ interface SendRobuxModalProps {
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
   onSend: (recipient: string, amount: number) => void;
+  onNavigateToBuyRobux?: () => void;
 }
 
 const AMOUNT_PRESETS = [25, 50, 100, 200];
@@ -63,6 +69,7 @@ export function SendRobuxModal({
   colorTheme = 'light',
   onClose,
   onSend,
+  onNavigateToBuyRobux,
 }: SendRobuxModalProps) {
   const [step, setStep] = useState<ModalStep>('pick-recipient');
   const [searchQuery, setSearchQuery] = useState('');
@@ -245,7 +252,7 @@ export function SendRobuxModal({
   }, [open, step, searchQuery]);
 
   const parsedAmount = Math.max(0, parseInt(amountStr.replace(/,/g, '') || '0', 10) || 0);
-  const canProceedToConfirm = parsedAmount > 0 && parsedAmount <= robuxBalance;
+  const canProceedFromAmount = parsedAmount > 0;
   const headerBalance =
     step === 'success' ? remainingBalanceSnapshot : robuxBalance;
 
@@ -286,7 +293,11 @@ export function SendRobuxModal({
   };
 
   const handleConfirmSend = () => {
-    if (isSending || !selectedRecipient || !canProceedToConfirm) return;
+    if (isSending || !selectedRecipient || parsedAmount <= 0) return;
+    if (parsedAmount > robuxBalance) {
+      setStep('insufficient-robux');
+      return;
+    }
     const recipientName = selectedRecipient.displayName;
     const amountToSend = parsedAmount;
     const nextBalance = Math.max(0, robuxBalance - amountToSend);
@@ -623,12 +634,6 @@ export function SendRobuxModal({
                     />
                   </div>
 
-                  {parsedAmount > robuxBalance && (
-                    <div className="mt-2 text-[12px] font-semibold text-[#ef4444]">
-                      Amount exceeds your available balance ({robuxBalance.toLocaleString()} R$).
-                    </div>
-                  )}
-
                   {/* 25 / 50 / 100 / 200 Quick Amount Chips */}
                   <div className="mt-6 flex items-center justify-center gap-2.5 flex-wrap">
                     {AMOUNT_PRESETS.map((preset) => (
@@ -653,10 +658,16 @@ export function SendRobuxModal({
                   {/* Next Button */}
                   <button
                     type="button"
-                    disabled={!canProceedToConfirm}
-                    onClick={() => setStep('confirm-send')}
+                    disabled={!canProceedFromAmount}
+                    onClick={() => {
+                      if (parsedAmount > robuxBalance) {
+                        setStep('insufficient-robux');
+                      } else {
+                        setStep('confirm-send');
+                      }
+                    }}
                     className={`mt-6 w-full h-[46px] rounded-[11px] text-[15px] font-bold transition-colors ${
-                      canProceedToConfirm
+                      canProceedFromAmount
                         ? 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white cursor-pointer'
                         : 'bg-[#9CB2FF] text-white cursor-not-allowed'
                     }`}
@@ -817,7 +828,45 @@ export function SendRobuxModal({
                 </motion.div>
               )}
 
-              {/* STEP 4: Classic Modal Success Confirmation */}
+              {/* STEP 4: Insufficient Robux Prompt */}
+              {step === 'insufficient-robux' && (
+                <motion.div
+                  key="step-insufficient"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-6 pt-6 flex flex-col items-center text-center"
+                >
+                  <AlertTriangle
+                    className={`w-[50px] h-[50px] mb-3.5 ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
+                    }`}
+                    strokeWidth={1.6}
+                  />
+
+                  <p
+                    className={`text-[14.5px] leading-snug mb-6 ${
+                      isDark ? 'text-[#E5E7EB]' : 'text-[#393B3D]'
+                    }`}
+                  >
+                    Buy {Math.max(1, parsedAmount - robuxBalance).toLocaleString()} Robux to complete this transaction.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToBuyRobux?.();
+                    }}
+                    className="w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[14.5px] font-bold transition-colors cursor-pointer"
+                  >
+                    Buy
+                  </button>
+                </motion.div>
+              )}
+
+              {/* STEP 5: Classic Modal Success Confirmation */}
               {step === 'success' && (
                 <motion.div
                   key="step-success"

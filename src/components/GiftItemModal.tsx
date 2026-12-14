@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Gift, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, Gift, Search, X } from 'lucide-react';
 import { AdminFriend, formatRobuxDisplay } from './AdminPanelModal';
 import { MarketplaceItem } from './MarketplaceView';
 import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
@@ -22,7 +22,7 @@ interface SearchApiPerson {
   avatarUrl: string | null;
 }
 
-type GiftModalStep = 'pick-recipient' | 'confirm-gift' | 'success';
+type GiftModalStep = 'pick-recipient' | 'confirm-gift' | 'insufficient-robux' | 'success';
 
 interface GiftItemModalProps {
   open: boolean;
@@ -33,6 +33,7 @@ interface GiftItemModalProps {
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
   onSendGift: (item: MarketplaceItem, recipientUsername: string) => void;
+  onNavigateToBuyRobux?: () => void;
 }
 
 export function GiftItemModal({
@@ -44,6 +45,7 @@ export function GiftItemModal({
   colorTheme = 'light',
   onClose,
   onSendGift,
+  onNavigateToBuyRobux,
 }: GiftItemModalProps) {
   const [step, setStep] = useState<GiftModalStep>('pick-recipient');
   const [searchQuery, setSearchQuery] = useState('');
@@ -187,7 +189,12 @@ export function GiftItemModal({
   };
 
   const handleConfirmSendGift = () => {
-    if (!selectedRecipient || !canAfford) return;
+    if (!selectedRecipient) return;
+    if (!canAfford) {
+      cancelHoldGift();
+      setStep('insufficient-robux');
+      return;
+    }
     cancelHoldGift();
     const nextBalance = Math.max(0, robuxBalance - item.price);
     setRemainingBalanceSnapshot(nextBalance);
@@ -198,7 +205,12 @@ export function GiftItemModal({
   const HOLD_DURATION_MS = 3000;
 
   const startHoldGift = () => {
-    if (!selectedRecipient || !canAfford || isHoldingGift) return;
+    if (!selectedRecipient || isHoldingGift) return;
+    if (!canAfford) {
+      cancelHoldGift();
+      setStep('insufficient-robux');
+      return;
+    }
     cancelHoldGift();
     setIsHoldingGift(true);
     holdStartRef.current = performance.now();
@@ -601,17 +613,10 @@ export function GiftItemModal({
                     </div>
                   </div>
 
-                  {!canAfford && (
-                    <div className="text-[12px] font-semibold text-[#ef4444] text-center">
-                      Insufficient Robux balance ({robuxBalance.toLocaleString()} R$ available).
-                    </div>
-                  )}
-
                   {/* Send Gift (Hold) & Back Buttons */}
                   <div className="pt-1 grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      disabled={!canAfford}
                       onPointerDown={(e) => {
                         if (e.button !== 0 && e.pointerType === 'mouse') return;
                         startHoldGift();
@@ -632,12 +637,10 @@ export function GiftItemModal({
                         }
                       }}
                       onBlur={cancelHoldGift}
-                      className={`relative overflow-hidden h-[44px] rounded-[10px] text-[14.5px] font-bold transition-colors select-none touch-none ${
-                        canAfford
-                          ? isHoldingGift
-                            ? 'bg-[#193BB8] text-white cursor-pointer'
-                            : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white cursor-pointer'
-                          : 'bg-[#9CB2FF] text-white cursor-not-allowed'
+                      className={`relative overflow-hidden h-[44px] rounded-[10px] text-[14.5px] font-bold transition-colors select-none touch-none cursor-pointer ${
+                        isHoldingGift
+                          ? 'bg-[#193BB8] text-white'
+                          : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white'
                       }`}
                     >
                       {isHoldingGift && (
@@ -671,7 +674,45 @@ export function GiftItemModal({
                 </motion.div>
               )}
 
-              {/* STEP 3: Gift Sent! */}
+              {/* STEP 3: Insufficient Robux Prompt */}
+              {step === 'insufficient-robux' && (
+                <motion.div
+                  key="gift-step-insufficient"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-6 pt-5 flex flex-col items-center text-center"
+                >
+                  <AlertTriangle
+                    className={`w-[50px] h-[50px] mb-3.5 ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
+                    }`}
+                    strokeWidth={1.6}
+                  />
+
+                  <p
+                    className={`text-[14.5px] leading-snug mb-6 ${
+                      isDark ? 'text-[#E5E7EB]' : 'text-[#393B3D]'
+                    }`}
+                  >
+                    Buy {Math.max(1, item.price - robuxBalance).toLocaleString()} Robux to complete this transaction.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToBuyRobux?.();
+                    }}
+                    className="w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[14.5px] font-bold transition-colors cursor-pointer"
+                  >
+                    Buy
+                  </button>
+                </motion.div>
+              )}
+
+              {/* STEP 4: Gift Sent! */}
               {step === 'success' && selectedRecipient && (
                 <motion.div
                   key="gift-step-success"

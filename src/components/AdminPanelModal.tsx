@@ -139,6 +139,12 @@ export interface AdminPanelModalProps {
   onChangeDeviceMode: (mode: DevicePreviewMode) => void;
   uiDesignMode: UiDesignMode;
   onChangeUiDesignMode: (mode: UiDesignMode) => void;
+  bundleGiftingEnabled: boolean;
+  onToggleBundleGifting: (enabled: boolean) => void;
+  persistItemOwned: boolean;
+  onTogglePersistItemOwned: (enabled: boolean) => void;
+  ownedMarketplaceCount: number;
+  onResetOwnedMarketplaceItems: () => void;
   accessKeys: AccessKeyItem[];
   activeAccessKey: AccessKeyItem | null;
   onLockWebsite: () => void;
@@ -330,6 +336,12 @@ export function AdminPanelModal({
   onChangeDeviceMode,
   uiDesignMode,
   onChangeUiDesignMode,
+  bundleGiftingEnabled,
+  onToggleBundleGifting,
+  persistItemOwned,
+  onTogglePersistItemOwned,
+  ownedMarketplaceCount,
+  onResetOwnedMarketplaceItems,
   accessKeys,
   activeAccessKey,
   onLockWebsite,
@@ -2860,6 +2872,61 @@ export function AdminPanelModal({
                     </button>
                   </div>
                 </div>
+
+                {/* Korblox & Headless Gifting Toggle */}
+                <div
+                  className={`pt-4 border-t ${
+                    isDark ? 'border-[#262B38]' : 'border-[#e6e7ec]'
+                  }`}
+                >
+                  <div
+                    className={`rounded-[14px] border p-4 flex items-center justify-between gap-4 ${
+                      isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Gift className="w-4 h-4 text-[#00B06F]" />
+                        <h4 className="text-[14.5px] font-bold">
+                          Korblox &amp; Headless Gifting
+                        </h4>
+                      </div>
+                      <p
+                        className={`text-[12px] mt-0.5 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Enable or disable the Gift button on Korblox Deathspeaker and Headless Horseman in Marketplace.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          bundleGiftingEnabled
+                            ? 'bg-[#ECFDF5] text-[#059669]'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {bundleGiftingEnabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                      <ToggleSwitch
+                        checked={bundleGiftingEnabled}
+                        onChange={(next) => {
+                          onToggleBundleGifting(next);
+                          onShowToast(
+                            next
+                              ? 'Gifting enabled on Korblox & Headless.'
+                              : 'Gifting disabled on Korblox & Headless.'
+                          );
+                        }}
+                        label="Toggle gifting on Korblox and Headless"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -3207,6 +3274,118 @@ export function AdminPanelModal({
                       </div>
                     </div>
                   </button>
+                </div>
+
+                {/* Keep Item Owned Toggle + Reset */}
+                <div
+                  className={`rounded-[14px] border p-4 flex items-center justify-between gap-4 flex-wrap ${
+                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <Check className="w-4 h-4 text-[#00B06F]" />
+                      <h4 className="text-[14.5px] font-bold">Keep Item Owned</h4>
+                    </div>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Keep purchased items as Item Owned when switching to Buy Robux and returning to Marketplace. Disable to reset when leaving Marketplace.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {ownedMarketplaceCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetOwnedMarketplaceItems();
+                          onShowToast('Cleared owned Marketplace items.');
+                        }}
+                        className={`px-3 h-[30px] rounded-[8px] text-[11.5px] font-bold transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-[#222836] hover:bg-[#2C3447] text-white'
+                            : 'bg-[#eef0f4] hover:bg-[#e1e4ea] text-[#202225]'
+                        }`}
+                      >
+                        Reset Owned ({ownedMarketplaceCount})
+                      </button>
+                    )}
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        persistItemOwned
+                          ? 'bg-[#ECFDF5] text-[#059669]'
+                          : isDark
+                            ? 'bg-[#222836] text-[#9CA3AF]'
+                            : 'bg-[#eef0f4] text-[#606266]'
+                      }`}
+                    >
+                      {persistItemOwned ? 'Enabled' : 'Disabled'}
+                    </span>
+                    <ToggleSwitch
+                      checked={persistItemOwned}
+                      onChange={(next) => {
+                        onTogglePersistItemOwned(next);
+                        onShowToast(
+                          next
+                            ? 'Keep Item Owned enabled across tabs.'
+                            : 'Keep Item Owned disabled — items reset when leaving Marketplace.'
+                        );
+                      }}
+                      label="Toggle Keep Item Owned across tabs"
+                    />
+                  </div>
+                </div>
+
+                {/* Korblox & Headless Gifting Toggle in Marketplace Tab */}
+                <div
+                  className={`rounded-[14px] border p-4 flex items-center justify-between gap-4 flex-wrap ${
+                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <Gift className="w-4 h-4 text-[#00B06F]" />
+                      <h4 className="text-[14.5px] font-bold">
+                        Korblox &amp; Headless Gifting
+                      </h4>
+                    </div>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Enable or disable the Gift button on Korblox Deathspeaker and Headless Horseman.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        bundleGiftingEnabled
+                          ? 'bg-[#ECFDF5] text-[#059669]'
+                          : isDark
+                            ? 'bg-[#222836] text-[#9CA3AF]'
+                            : 'bg-[#eef0f4] text-[#606266]'
+                      }`}
+                    >
+                      {bundleGiftingEnabled ? 'Enabled' : 'Disabled'}
+                    </span>
+                    <ToggleSwitch
+                      checked={bundleGiftingEnabled}
+                      onChange={(next) => {
+                        onToggleBundleGifting(next);
+                        onShowToast(
+                          next
+                            ? 'Gifting enabled on Korblox & Headless.'
+                            : 'Gifting disabled on Korblox & Headless.'
+                        );
+                      }}
+                      label="Toggle gifting on Korblox and Headless in Marketplace"
+                    />
+                  </div>
                 </div>
               </div>
             )}

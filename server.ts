@@ -702,7 +702,10 @@ async function startServer() {
     }
     storedKeys = loadPersistedKeys();
     const keyId = computeKeyId(rawKey);
-    const match = storedKeys.find((item) => item.id === keyId && item.key === rawKey);
+    const lower = rawKey.toLowerCase();
+    const match =
+      storedKeys.find((item) => item.id === keyId && item.key === rawKey) ??
+      storedKeys.find((item) => item.key.toLowerCase() === lower);
     if (!match) {
       res.status(404).json({
         ok: false,
@@ -773,7 +776,9 @@ async function startServer() {
     storedKeys = loadPersistedKeys();
     const keyId = computeKeyId(rawKey);
     const now = Date.now();
-    const existing = storedKeys.find((item) => item.id === keyId);
+    const existing = storedKeys.find(
+      (item) => item.id === keyId || item.key.toLowerCase() === rawKey.toLowerCase()
+    );
     if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
       res.status(409).json({ error: `Key "${rawKey}" already exists.` });
       return;

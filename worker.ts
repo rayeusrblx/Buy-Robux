@@ -1,6 +1,7 @@
 interface KVNamespaceLike {
   get: (key: string) => Promise<string | null>;
   put: (key: string, value: string) => Promise<void>;
+  delete?: (key: string) => Promise<void>;
 }
 
 interface Env {
@@ -8,6 +9,8 @@ interface Env {
     fetch: (input: Request | URL | string) => Promise<Response>;
   };
   SITE_STATUS_KV?: KVNamespaceLike;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
   KEY_ADMIN_PASSCODE?: string;
   KEY_ADMIN_SECRET?: string;
 }
@@ -321,7 +324,61 @@ const SITE_STATE_CACHE_KEY = 'https://site-status.internal/v1/state.json';
 const SITE_STATE_KV_KEY = 'site-status-v1';
 const ACCESS_KEYS_CACHE_KEY = 'https://site-status.internal/v1/keys.json';
 const ACCESS_KEYS_KV_KEY = 'access-keys-v1';
+const ACCESS_KEY_ITEM_PREFIX = 'access-key-v1:';
+const ACCESS_KEY_LOWER_PREFIX = 'access-key-lower-v1:';
 const VALID_WORKER_KEY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function hasSupabaseConfig(env: Env): boolean {
+  return Boolean((env.SUPABASE_URL ?? '').trim() && (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim());
+}
+
+function hasPersistentStorage(env: Env): boolean {
+  return Boolean(env.SITE_STATUS_KV) || hasSupabaseConfig(env);
+}
+
+async function supabaseKvGet(env: Env, docKey: string): Promise<string | null> {
+  const baseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!baseUrl || !serviceKey) return null;
+  try {
+    const resp = await fetch(
+      `${baseUrl}/rest/v1/app_kv?key=eq.${encodeURIComponent(docKey)}&select=value&limit=1`,
+      {
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          Accept: 'application/json',
+        },
+      }
+    );
+    if (!resp.ok) return null;
+    const rows = (await resp.json()) as Array<{ value?: unknown }>;
+    const val = rows?.[0]?.value;
+    return typeof val === 'string' ? val : val !== undefined && val !== null ? JSON.stringify(val) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function supabaseKvPut(env: Env, docKey: string, serialized: string): Promise<void> {
+  const baseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!baseUrl || !serviceKey) return;
+  try {
+    await fetch(`${baseUrl}/rest/v1/app_kv?on_conflict=key`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify([{ key: docKey, value: serialized }]),
+    });
+  } catch {
+    // Ignore Supabase REST write failure
+  }
+}
 
 const workerRateLimits = new Map<string, { count: number; resetAt: number }>();
 
@@ -365,6 +422,9 @@ function getEdgeCache(): Cache | null {
   }
 }
 
+let memorySiteState: WorkerSiteState | null = null;
+let memoryKeys: WorkerAccessKey[] | null = null;
+
 async function loadWorkerSiteState(env: Env): Promise<WorkerSiteState> {
   if (env.SITE_STATUS_KV) {
     try {
@@ -383,6 +443,25 @@ async function loadWorkerSiteState(env: Env): Promise<WorkerSiteState> {
     } catch {
       // Ignore KV read failure
     }
+  } else if (hasSupabaseConfig(env)) {
+    const raw = await supabaseKvGet(env, SITE_STATE_KV_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<WorkerSiteState>;
+        return {
+          fakeDeleted: Boolean(parsed.fakeDeleted),
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+          adminPasscodeSalt: parsed.adminPasscodeSalt,
+          adminPasscodeHash: parsed.adminPasscodeHash,
+          adminPasscodeAlgo: parsed.adminPasscodeAlgo,
+          hmacSecret: parsed.hmacSecret,
+        };
+      } catch {
+        // Ignore parse failure
+      }
+    }
+  } else if (memorySiteState) {
+    return memorySiteState;
   }
 
   const edgeCache = getEdgeCache();
@@ -416,6 +495,10 @@ async function saveWorkerSiteState(env: Env, state: WorkerSiteState): Promise<vo
     } catch {
       // Ignore KV write failure
     }
+  } else if (hasSupabaseConfig(env)) {
+    await supabaseKvPut(env, SITE_STATE_KV_KEY, serialized);
+  } else {
+    memorySiteState = state;
   }
 
   const edgeCache = getEdgeCache();
@@ -483,6 +566,17 @@ async function loadWorkerKeys(env: Env): Promise<WorkerAccessKey[]> {
     } catch {
       // Ignore KV read failure
     }
+  } else if (hasSupabaseConfig(env)) {
+    const raw = await supabaseKvGet(env, ACCESS_KEYS_KV_KEY);
+    if (raw) {
+      try {
+        return sanitizeWorkerKeys(JSON.parse(raw));
+      } catch {
+        // Ignore parse error
+      }
+    }
+  } else if (memoryKeys) {
+    return memoryKeys;
   }
 
   const edgeCache = getEdgeCache();
@@ -501,13 +595,18 @@ async function loadWorkerKeys(env: Env): Promise<WorkerAccessKey[]> {
 }
 
 async function saveWorkerKeys(env: Env, keys: WorkerAccessKey[]): Promise<void> {
-  const serialized = JSON.stringify(keys.slice(0, 500));
+  const sliced = keys.slice(0, 500);
+  const serialized = JSON.stringify(sliced);
   if (env.SITE_STATUS_KV) {
     try {
       await env.SITE_STATUS_KV.put(ACCESS_KEYS_KV_KEY, serialized);
     } catch {
       // Ignore KV write failure
     }
+  } else if (hasSupabaseConfig(env)) {
+    await supabaseKvPut(env, ACCESS_KEYS_KV_KEY, serialized);
+  } else {
+    memoryKeys = sliced;
   }
 
   const edgeCache = getEdgeCache();
@@ -525,6 +624,62 @@ async function saveWorkerKeys(env: Env, keys: WorkerAccessKey[]): Promise<void> 
     } catch {
       // Ignore cache write failure
     }
+  }
+}
+
+async function loadSingleWorkerKeyByKv(env: Env, rawKey: string): Promise<WorkerAccessKey | null> {
+  if (!env.SITE_STATUS_KV) return null;
+  const exactId = await sha256Hex(rawKey);
+  const lowerId = await sha256Hex(rawKey.toLowerCase());
+  try {
+    const exactRaw = await env.SITE_STATUS_KV.get(`${ACCESS_KEY_ITEM_PREFIX}${exactId}`);
+    if (exactRaw) {
+      const parsed = sanitizeWorkerKeys([JSON.parse(exactRaw)]);
+      if (parsed[0]) return parsed[0];
+    }
+    const lowerRaw = await env.SITE_STATUS_KV.get(`${ACCESS_KEY_LOWER_PREFIX}${lowerId}`);
+    if (lowerRaw) {
+      const parsed = sanitizeWorkerKeys([JSON.parse(lowerRaw)]);
+      if (parsed[0]) return parsed[0];
+    }
+  } catch {
+    // Ignore KV per-key read failure
+  }
+  return null;
+}
+
+async function saveSingleWorkerKeyKv(env: Env, item: WorkerAccessKey): Promise<void> {
+  if (!env.SITE_STATUS_KV) return;
+  const lowerId = await sha256Hex(item.key.toLowerCase());
+  const serialized = JSON.stringify(item);
+  try {
+    await Promise.all([
+      env.SITE_STATUS_KV.put(`${ACCESS_KEY_ITEM_PREFIX}${item.id}`, serialized),
+      env.SITE_STATUS_KV.put(`${ACCESS_KEY_LOWER_PREFIX}${lowerId}`, serialized),
+    ]);
+  } catch {
+    // Ignore KV per-key write failure
+  }
+}
+
+async function deleteSingleWorkerKeyKv(env: Env, item: WorkerAccessKey | undefined, id: string): Promise<void> {
+  if (!env.SITE_STATUS_KV) return;
+  try {
+    if (env.SITE_STATUS_KV.delete) {
+      await env.SITE_STATUS_KV.delete(`${ACCESS_KEY_ITEM_PREFIX}${id}`);
+      if (item) {
+        const lowerId = await sha256Hex(item.key.toLowerCase());
+        await env.SITE_STATUS_KV.delete(`${ACCESS_KEY_LOWER_PREFIX}${lowerId}`);
+      }
+    } else {
+      await env.SITE_STATUS_KV.put(`${ACCESS_KEY_ITEM_PREFIX}${id}`, '');
+      if (item) {
+        const lowerId = await sha256Hex(item.key.toLowerCase());
+        await env.SITE_STATUS_KV.put(`${ACCESS_KEY_LOWER_PREFIX}${lowerId}`, '');
+      }
+    }
+  } catch {
+    // Ignore KV per-key delete failure
   }
 }
 
@@ -612,7 +767,7 @@ export default {
     // Check API routes FIRST before serving static assets / index.html
     if (url.pathname === '/api/site-status' && request.method === 'GET') {
       const state = await loadWorkerSiteState(env);
-      const persistent = Boolean(env.SITE_STATUS_KV);
+      const persistent = hasPersistentStorage(env);
       return jsonResponse(
         {
           fakeDeleted: state.fakeDeleted,
@@ -719,7 +874,7 @@ export default {
           fakeDeleted: nextState.fakeDeleted,
           updatedAt: nextState.updatedAt,
           authConfigured: true,
-          persistent: Boolean(env.SITE_STATUS_KV),
+          persistent: hasPersistentStorage(env),
         },
         200
       );
@@ -746,7 +901,7 @@ export default {
           fakeDeleted: false,
           updatedAt: nextState.updatedAt,
           authConfigured: Boolean((env.KEY_ADMIN_PASSCODE ?? '').trim() || nextState.adminPasscodeHash),
-          persistent: Boolean(env.SITE_STATUS_KV),
+          persistent: hasPersistentStorage(env),
         },
         200
       );
@@ -763,7 +918,14 @@ export default {
       }
       const keys = await loadWorkerKeys(env);
       const keyId = await sha256Hex(rawKey);
-      const match = keys.find((item) => item.id === keyId && item.key === rawKey);
+      const lower = rawKey.toLowerCase();
+      let match =
+        keys.find((item) => item.id === keyId && item.key === rawKey) ??
+        keys.find((item) => item.key.toLowerCase() === lower) ??
+        null;
+      if (!match) {
+        match = await loadSingleWorkerKeyByKv(env, rawKey);
+      }
       if (!match) {
         return jsonResponse(
           { ok: false, error: 'Invalid access key. Try again or create one in Admin Panel.' },
@@ -785,7 +947,17 @@ export default {
         return jsonResponse({ active: false, reason: 'deleted' }, 400);
       }
       const keys = await loadWorkerKeys(env);
-      const match = keys.find((item) => item.id === id);
+      let match: WorkerAccessKey | null = keys.find((item) => item.id === id) ?? null;
+      if (!match && env.SITE_STATUS_KV) {
+        try {
+          const singleRaw = await env.SITE_STATUS_KV.get(`${ACCESS_KEY_ITEM_PREFIX}${id}`);
+          if (singleRaw) {
+            match = sanitizeWorkerKeys([JSON.parse(singleRaw)])[0] ?? null;
+          }
+        } catch {
+          // Ignore
+        }
+      }
       if (!match) {
         return jsonResponse({ active: false, reason: 'deleted' }, 200);
       }
@@ -803,7 +975,7 @@ export default {
         return jsonResponse({ error: 'Admin authentication required.' }, 401);
       }
       const keys = await loadWorkerKeys(env);
-      return jsonResponse({ items: keys, persistent: Boolean(env.SITE_STATUS_KV) }, 200);
+      return jsonResponse({ items: keys, persistent: hasPersistentStorage(env) }, 200);
     }
 
     if (url.pathname === '/api/keys' && request.method === 'POST') {
@@ -833,7 +1005,9 @@ export default {
       const keys = await loadWorkerKeys(env);
       const keyId = await sha256Hex(rawKey);
       const now = Date.now();
-      const existing = keys.find((item) => item.id === keyId);
+      const existing = keys.find(
+        (item) => item.id === keyId || item.key.toLowerCase() === rawKey.toLowerCase()
+      );
       if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
         return jsonResponse({ error: `Key "${rawKey}" already exists.` }, 409);
       }
@@ -848,6 +1022,7 @@ export default {
       };
       const nextKeys = [nextItem, ...keys.filter((item) => item.id !== keyId)].slice(0, 500);
       await saveWorkerKeys(env, nextKeys);
+      await saveSingleWorkerKeyKv(env, nextItem);
       return jsonResponse({ ok: true, item: nextItem }, 200);
     }
 
@@ -863,8 +1038,10 @@ export default {
         return jsonResponse({ error: 'Invalid key ID.' }, 400);
       }
       const keys = await loadWorkerKeys(env);
+      const removed = keys.find((item) => item.id === id);
       const nextKeys = keys.filter((item) => item.id !== id);
       await saveWorkerKeys(env, nextKeys);
+      await deleteSingleWorkerKeyKv(env, removed, id);
       return jsonResponse({ ok: true }, 200);
     }
 

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Check, Monitor, Smartphone, Tablet, Terminal
 import { SearchCategory, TopNavBar, TopTab, GearMenuAction, RobuxMenuAction } from './components/TopNavBar';
 import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
 import { MembershipCard } from './components/MembershipCard';
-import { HeroWireframeMesh, RobloxPlusHexIcon } from './components/RobloxIcons';
+import { HeroWireframeMesh, RobloxPlusHexIcon, RobloxTiltLogo } from './components/RobloxIcons';
 import {
   BuyRobuxPackageModal,
   ChatDrawer,
@@ -134,6 +134,12 @@ export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
   const [uiDesignMode, setUiDesignMode] = useState<UiDesignMode>('normal');
+  const [bundleGiftingEnabled, setBundleGiftingEnabled] = useState<boolean>(true);
+  const [persistItemOwned, setPersistItemOwned] = useState<boolean>(true);
+  const [ownedMarketplaceIds, setOwnedMarketplaceIds] = useState<string[]>([]);
+  const [marketplaceCartIds, setMarketplaceCartIds] = useState<string[]>([]);
+  const [marketplacePurchasedVisible, setMarketplacePurchasedVisible] = useState<boolean>(false);
+  const purchasedToastTimerRef = React.useRef<number | null>(null);
 
   // Website Access Key Gate state (synced globally via backend / Worker KV)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
@@ -162,6 +168,31 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-ui-mode', uiDesignMode);
   }, [uiDesignMode]);
+
+  useEffect(() => {
+    if (!persistItemOwned && activeTopTab !== 'Marketplace') {
+      setOwnedMarketplaceIds([]);
+    }
+  }, [persistItemOwned, activeTopTab]);
+
+  useEffect(() => {
+    return () => {
+      if (purchasedToastTimerRef.current !== null) {
+        window.clearTimeout(purchasedToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerMarketplacePurchasedBanner = () => {
+    setMarketplacePurchasedVisible(true);
+    if (purchasedToastTimerRef.current !== null) {
+      window.clearTimeout(purchasedToastTimerRef.current);
+    }
+    purchasedToastTimerRef.current = window.setTimeout(() => {
+      setMarketplacePurchasedVisible(false);
+      purchasedToastTimerRef.current = null;
+    }, 3000);
+  };
 
   // Enforce active key expiration locally every second
   useEffect(() => {
@@ -1070,6 +1101,40 @@ export default function App() {
             )}
           </AnimatePresence>
 
+          {/* Marketplace "Purchased!" Notification Banner (Full-width white bar matching Roblox) */}
+          <AnimatePresence>
+            {marketplacePurchasedVisible && (
+              <motion.div
+                key="marketplace-purchased-banner"
+                role="status"
+                initial={{ opacity: 0, y: -14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -14 }}
+                transition={{ duration: 0.18 }}
+                className={`fixed ${
+                  uiDesignMode === 'mali' ? 'top-[48px]' : 'top-[42px]'
+                } inset-x-2 sm:inset-x-3 z-[95] pointer-events-none`}
+              >
+                <div
+                  className={`w-full rounded-[10px] px-4 py-3 flex items-center gap-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)] border ${
+                    isDark
+                      ? 'bg-[#171B24] border-[#2A3142] text-white'
+                      : 'bg-white border-[#E5E7EB]/90 text-[#232527]'
+                  }`}
+                >
+                  <RobloxTiltLogo
+                    className={`w-[22px] h-[22px] shrink-0 ${
+                      isDark ? 'text-white' : 'text-[#232527]'
+                    }`}
+                  />
+                  <span className="text-[15px] font-bold tracking-[-0.01em] whitespace-nowrap">
+                    Purchased!
+                  </span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {peopleSearchQuery !== null ? (
             <PeopleSearchView
               searchQuery={peopleSearchQuery}
@@ -1117,10 +1182,24 @@ export default function App() {
               giftButtonColor={giftButtonColor}
               featuredBundle={featuredBundle}
               uiDesignMode={uiDesignMode}
-              onBuyItem={(item) => {
-                if (robuxBalance < item.price) return false;
-                setRobuxBalance((prev) => prev - item.price);
-                setOutgoingRobux((prev) => prev + item.price);
+              bundleGiftingEnabled={bundleGiftingEnabled}
+              ownedIds={ownedMarketplaceIds}
+              cartIds={marketplaceCartIds}
+              onToggleCartItem={(itemId) => {
+                setMarketplaceCartIds((prev) =>
+                  prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+                );
+              }}
+              onBuyItem={(item, chargedPrice) => {
+                const cost = typeof chargedPrice === 'number' ? chargedPrice : item.price;
+                if (robuxBalance < cost) return false;
+                setRobuxBalance((prev) => prev - cost);
+                setOutgoingRobux((prev) => prev + cost);
+                setOwnedMarketplaceIds((prev) =>
+                  prev.includes(item.id) ? prev : [...prev, item.id]
+                );
+                setMarketplaceCartIds((prev) => prev.filter((id) => id !== item.id));
+                triggerMarketplacePurchasedBanner();
                 return true;
               }}
               onOpenGiftModal={(item) => setGiftItemTarget(item)}
@@ -1533,6 +1612,17 @@ export default function App() {
         }}
         uiDesignMode={uiDesignMode}
         onChangeUiDesignMode={(mode) => setUiDesignMode(mode)}
+        bundleGiftingEnabled={bundleGiftingEnabled}
+        onToggleBundleGifting={(enabled) => setBundleGiftingEnabled(enabled)}
+        persistItemOwned={persistItemOwned}
+        onTogglePersistItemOwned={(enabled) => {
+          setPersistItemOwned(enabled);
+          if (!enabled) {
+            setOwnedMarketplaceIds([]);
+          }
+        }}
+        ownedMarketplaceCount={ownedMarketplaceIds.length}
+        onResetOwnedMarketplaceItems={() => setOwnedMarketplaceIds([])}
         accessKeys={accessKeys}
         activeAccessKey={activeAccessKey}
         onLockWebsite={() => {

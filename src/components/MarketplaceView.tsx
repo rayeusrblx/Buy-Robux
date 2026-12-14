@@ -1,6 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Gift, Info, ShoppingCart, Star } from 'lucide-react';
-import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Gift,
+  Info,
+  MoreHorizontal,
+  ShoppingCart,
+  Star,
+  X,
+} from 'lucide-react';
+import {
+  RobloxPlusHexIcon,
+  RobuxCoinIcon,
+  VerifiedBadgeIcon,
+} from './RobloxIcons';
 import { FeaturedBundleId, GiftButtonColor, UiDesignMode } from '../data/themes';
 
 export interface MarketplaceItem {
@@ -156,7 +171,11 @@ interface MarketplaceViewProps {
   giftButtonColor?: GiftButtonColor;
   featuredBundle?: FeaturedBundleId;
   uiDesignMode?: UiDesignMode;
-  onBuyItem: (item: MarketplaceItem) => boolean;
+  bundleGiftingEnabled?: boolean;
+  ownedIds: string[];
+  cartIds: string[];
+  onToggleCartItem: (itemId: string) => void;
+  onBuyItem: (item: MarketplaceItem, chargedPrice?: number) => boolean;
   onOpenGiftModal: (item: MarketplaceItem) => void;
 }
 
@@ -166,6 +185,10 @@ export function MarketplaceView({
   giftButtonColor = 'green',
   featuredBundle = 'korblox-deathspeaker',
   uiDesignMode = 'normal',
+  bundleGiftingEnabled = true,
+  ownedIds,
+  cartIds,
+  onToggleCartItem,
   onBuyItem,
   onOpenGiftModal,
 }: MarketplaceViewProps) {
@@ -173,12 +196,13 @@ export function MarketplaceView({
     featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER;
 
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem>(featuredItem);
-  const [cartIds, setCartIds] = useState<string[]>([]);
-  const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [favorited, setFavorited] = useState(false);
   const [tryOnActive, setTryOnActive] = useState(false);
   const [is3D, setIs3D] = useState(false);
   const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
+  const [buyModalOpen, setBuyModalOpen] = useState(false);
+  const [plusBreakdownOpen, setPlusBreakdownOpen] = useState(false);
+  const [modalBuyError, setModalBuyError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedItem(
@@ -186,38 +210,56 @@ export function MarketplaceView({
     );
     setBuyFeedback(null);
     setTryOnActive(false);
+    setBuyModalOpen(false);
+    setPlusBreakdownOpen(false);
+    setModalBuyError(null);
   }, [featuredBundle]);
 
   const isDark = colorTheme === 'dark';
   const isMali = uiDesignMode === 'mali';
   const isOwned = ownedIds.includes(selectedItem.id);
   const inCart = cartIds.includes(selectedItem.id);
+  const isKorbloxOrHeadless =
+    selectedItem.id === KORBLOX_DEATHSPEAKER.id || selectedItem.id === HEADLESS_HORSEMAN.id;
+  const showGiftButton = !isKorbloxOrHeadless || bundleGiftingEnabled;
+
+  const plusSavings = selectedItem.price > 0 ? Math.round(selectedItem.price * 0.1) : 0;
+  const discountedTotal = Math.max(0, selectedItem.price - plusSavings);
 
   const handleSelectItem = (item: MarketplaceItem) => {
     setSelectedItem(item);
     setBuyFeedback(null);
     setTryOnActive(false);
+    setBuyModalOpen(false);
+    setPlusBreakdownOpen(false);
+    setModalBuyError(null);
   };
 
-  const handleBuy = () => {
+  const handleOpenBuyModal = () => {
     if (isOwned) return;
-    if (robuxBalance < selectedItem.price) {
-      setBuyFeedback(`Need ${(selectedItem.price - robuxBalance).toLocaleString()} more R$`);
+    setBuyFeedback(null);
+    setModalBuyError(null);
+    setPlusBreakdownOpen(false);
+    setBuyModalOpen(true);
+  };
+
+  const handleConfirmModalBuy = () => {
+    if (isOwned) return;
+    if (robuxBalance < discountedTotal) {
+      setModalBuyError(`Need ${(discountedTotal - robuxBalance).toLocaleString()} more R$`);
       return;
     }
-    const ok = onBuyItem(selectedItem);
+    const ok = onBuyItem(selectedItem, discountedTotal);
     if (ok) {
-      setOwnedIds((prev) => [...prev, selectedItem.id]);
-      setBuyFeedback('Item purchased!');
+      setBuyModalOpen(false);
+      setPlusBreakdownOpen(false);
+      setModalBuyError(null);
+      setBuyFeedback(null);
     }
   };
 
   const handleToggleCart = () => {
-    setCartIds((prev) =>
-      prev.includes(selectedItem.id)
-        ? prev.filter((id) => id !== selectedItem.id)
-        : [...prev, selectedItem.id]
-    );
+    onToggleCartItem(selectedItem.id);
   };
 
   return (
@@ -358,66 +400,123 @@ export function MarketplaceView({
             </div>
           </div>
 
-          {/* Buy, Add to cart, Gift Buttons */}
+          {/* Buy, Add to cart, or Item Owned state + Gift Button */}
           <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={handleBuy}
-              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                isMali ? 'rblx-mali-btn-primary' : ''
-              } ${
-                isOwned
-                  ? 'bg-[#10B981] text-white cursor-default'
-                  : 'bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white'
-              }`}
-            >
-              {isOwned ? (
-                <>
-                  <Check className="w-4 h-4" strokeWidth={2.5} />
-                  <span>Owned</span>
-                </>
-              ) : (
-                'Buy'
-              )}
-            </button>
+            {isOwned ? (
+              <div className="pt-0.5 pb-1">
+                <div
+                  className={`flex items-center justify-between gap-2 pb-3 border-b ${
+                    isDark ? 'border-[#252A36]' : 'border-[#E5E7EB]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-[18px] h-[18px] rounded-full bg-[#00B06F] flex items-center justify-center shrink-0">
+                      <Check className="w-[11px] h-[11px] text-white" strokeWidth={3} />
+                    </span>
+                    <span className="text-[14px] font-medium">Item Owned</span>
+                  </div>
 
-            <button
-              type="button"
-              onClick={handleToggleCart}
-              className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer ${
-                isMali ? 'rblx-mali-btn' : ''
-              } ${
-                isDark
-                  ? 'bg-[#232834] hover:bg-[#2E3545] text-white'
-                  : 'bg-[#232527] hover:bg-[#17181A] text-white'
-              }`}
-            >
-              {inCart ? 'Remove from cart' : 'Add to cart'}
-            </button>
+                  <button
+                    type="button"
+                    aria-label="Item options"
+                    className={`p-1 rounded-[6px] transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-[#9CA3AF] hover:bg-[#1F2533] hover:text-white'
+                        : 'text-[#606266] hover:bg-[#f2f3f5] hover:text-[#202225]'
+                    }`}
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenGiftModal(selectedItem)}
-              className={`w-full h-[40px] rounded-[8px] text-[14.5px] font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-2 border ${
-                isMali ? 'rblx-mali-btn' : ''
-              } ${
-                giftButtonColor === 'green'
-                  ? 'bg-[#00B06F] hover:bg-[#009960] active:bg-[#008553] border-transparent text-white'
-                  : isDark
-                    ? 'bg-[#171B24] hover:bg-[#222836] border-[#2A3142] text-white'
-                    : 'bg-white hover:bg-[#F2F3F5] border-[#DCE0E8] text-[#202225]'
-              }`}
-            >
-              <Gift className="w-4 h-4" strokeWidth={2.2} />
-              <span>Gift</span>
-            </button>
+                <div className="pt-3 flex items-center justify-between gap-3">
+                  <span
+                    className={`text-[14px] ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#393B3D]'
+                    }`}
+                  >
+                    This item is available in your inventory.
+                  </span>
 
-            {buyFeedback && (
-              <div
-                className={`text-[12.5px] font-semibold ${
-                  isOwned ? 'text-[#10B981]' : 'text-[#ef4444]'
+                  <button
+                    type="button"
+                    onClick={() => setTryOnActive((v) => !v)}
+                    aria-label="Available in inventory"
+                    title="Available in your inventory"
+                    className={`w-[38px] h-[38px] rounded-[8px] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                      tryOnActive
+                        ? 'bg-[#335FFF] text-white'
+                        : isDark
+                          ? 'bg-[#232834] hover:bg-[#2E3545] text-[#D1D5DB]'
+                          : 'bg-[#E5E7EB] hover:bg-[#D7DAE0] text-[#4B5563]'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="w-[19px] h-[19px]"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="7.5" r="2.7" />
+                      <path d="M8.5 13.2a3.5 3.5 0 0 1 7 0v3.3h-1.8v2.5h-3.4v-2.5H8.5v-3.3Z" />
+                      <ellipse cx="12" cy="19.8" rx="6.5" ry="1.6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleOpenBuyModal}
+                  className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white ${
+                    isMali ? 'rblx-mali-btn-primary' : ''
+                  }`}
+                >
+                  Buy
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleCart}
+                  className={`w-full h-[42px] rounded-[8px] text-[15px] font-bold transition-all cursor-pointer ${
+                    isMali ? 'rblx-mali-btn' : ''
+                  } ${
+                    isDark
+                      ? 'bg-[#232834] hover:bg-[#2E3545] text-white'
+                      : 'bg-[#232527] hover:bg-[#17181A] text-white'
+                  }`}
+                >
+                  {inCart ? 'Remove from cart' : 'Add to cart'}
+                </button>
+              </>
+            )}
+
+            {showGiftButton && (
+              <button
+                type="button"
+                onClick={() => onOpenGiftModal(selectedItem)}
+                className={`w-full h-[40px] rounded-[8px] text-[14.5px] font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-2 border ${
+                  isMali ? 'rblx-mali-btn' : ''
+                } ${
+                  giftButtonColor === 'green'
+                    ? 'bg-[#00B06F] hover:bg-[#009960] active:bg-[#008553] border-transparent text-white'
+                    : isDark
+                      ? 'bg-[#171B24] hover:bg-[#222836] border-[#2A3142] text-white'
+                      : 'bg-white hover:bg-[#F2F3F5] border-[#DCE0E8] text-[#202225]'
                 }`}
               >
+                <Gift className="w-4 h-4" strokeWidth={2.2} />
+                <span>Gift</span>
+              </button>
+            )}
+
+            {buyFeedback && (
+              <div className="text-[12.5px] font-semibold text-[#ef4444]">
                 {buyFeedback}
               </div>
             )}
@@ -531,6 +630,226 @@ export function MarketplaceView({
           })}
         </div>
       </section>
+
+      {/* Centered "Buy item" Modal with Expandable Plus Savings Breakdown */}
+      <AnimatePresence>
+        {buyModalOpen && (
+          <motion.div
+            key="marketplace-buy-item-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setBuyModalOpen(false)}
+            className="fixed inset-0 z-[80] bg-black/45 backdrop-blur-[1.5px] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buy item"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-[400px] rounded-[14px] shadow-[0_24px_60px_rgba(0,0,0,0.28)] overflow-hidden ${
+                isMali ? 'rblx-mali-modal' : ''
+              } ${
+                isDark
+                  ? 'bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
+                  : 'bg-white text-[#202225]'
+              }`}
+            >
+              {/* Modal Header */}
+              <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+                <h2 className="text-[18px] font-bold tracking-[-0.015em]">Buy item</h2>
+                <button
+                  type="button"
+                  onClick={() => setBuyModalOpen(false)}
+                  aria-label="Close Buy item"
+                  className={`w-[28px] h-[28px] rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
+                    isDark
+                      ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
+                      : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
+                  }`}
+                >
+                  <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                </button>
+              </div>
+
+              <div className="px-5 pb-5 space-y-4">
+                {/* Item Row */}
+                <div className="flex items-center gap-3.5">
+                  <div className="w-[64px] h-[64px] rounded-[10px] flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src={selectedItem.imageUrl}
+                      alt={selectedItem.name}
+                      draggable={false}
+                      className="max-w-full max-h-full object-contain select-none"
+                    />
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold leading-snug truncate">
+                      {selectedItem.name}
+                    </div>
+                    <div
+                      className={`text-[13px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Permanent
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1">
+                        <RobuxCoinIcon
+                          className={`w-[15px] h-[15px] ${
+                            isDark ? 'invert brightness-200' : ''
+                          }`}
+                        />
+                        <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
+                          {discountedTotal === 0 ? 'Free' : discountedTotal.toLocaleString()}
+                        </span>
+                      </span>
+
+                      {plusSavings > 0 && (
+                        <span
+                          className={`inline-flex items-center gap-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] opacity-60 ${
+                              isDark ? 'invert brightness-200' : ''
+                            }`}
+                          />
+                          <span className="font-['Montserrat',sans-serif] text-[13.5px] font-medium line-through tabular-nums">
+                            {selectedItem.price.toLocaleString()}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expandable "Saving X with Plus" Accordion */}
+                {plusSavings > 0 && (
+                  <div
+                    className={`rounded-[10px] border transition-colors ${
+                      isDark ? 'border-[#2A3142] bg-[#121620]' : 'border-[#E5E7EB] bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPlusBreakdownOpen((v) => !v)}
+                      aria-expanded={plusBreakdownOpen}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
+                        <RobloxPlusHexIcon
+                          className={`w-[15px] h-[15px] opacity-75 ${
+                            isDark ? 'invert brightness-200' : ''
+                          }`}
+                        />
+                        <span>Saving</span>
+                        <RobuxCoinIcon
+                          className={`w-[14px] h-[14px] ${
+                            isDark ? 'invert brightness-200' : ''
+                          }`}
+                        />
+                        <span className="font-bold tabular-nums">
+                          {plusSavings.toLocaleString()}
+                        </span>
+                        <span>with Plus</span>
+                      </span>
+                      {plusBreakdownOpen ? (
+                        <ChevronUp
+                          className={`w-4 h-4 shrink-0 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        />
+                      ) : (
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        />
+                      )}
+                    </button>
+
+                    {plusBreakdownOpen && (
+                      <div className="px-3.5 pb-3 pt-0.5 space-y-2 text-[13px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
+                            Subtotal
+                          </span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <RobuxCoinIcon
+                              className={`w-[14px] h-[14px] opacity-80 ${
+                                isDark ? 'invert brightness-200' : ''
+                              }`}
+                            />
+                            <span>{selectedItem.price.toLocaleString()}</span>
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}>
+                            Plus benefit (10% off)
+                          </span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <span>-</span>
+                            <RobuxCoinIcon
+                              className={`w-[14px] h-[14px] opacity-80 ${
+                                isDark ? 'invert brightness-200' : ''
+                              }`}
+                            />
+                            <span>{plusSavings.toLocaleString()}</span>
+                          </span>
+                        </div>
+
+                        <div
+                          className={`border-t my-1 ${
+                            isDark ? 'border-[#252B3B]' : 'border-[#E5E7EB]'
+                          }`}
+                        />
+
+                        <div className="flex items-center justify-between gap-2 font-semibold">
+                          <span>Total</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <RobuxCoinIcon
+                              className={`w-[14px] h-[14px] ${
+                                isDark ? 'invert brightness-200' : ''
+                              }`}
+                            />
+                            <span>{discountedTotal.toLocaleString()}</span>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {modalBuyError && (
+                  <div className="text-[12.5px] font-semibold text-[#ef4444] text-center">
+                    {modalBuyError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleConfirmModalBuy}
+                  className={`w-full h-[40px] rounded-[8px] bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1E40C0] text-white text-[14.5px] font-bold transition-colors cursor-pointer ${
+                    isMali ? 'rblx-mali-btn-primary' : ''
+                  }`}
+                >
+                  Buy
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

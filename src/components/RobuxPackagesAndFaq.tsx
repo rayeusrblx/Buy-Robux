@@ -144,11 +144,13 @@ export function RobuxPackagesAndFaq({
   colorTheme = 'light',
   forceMobile = false,
   uiDesignMode = 'normal',
+  afterPackagesContent,
 }: {
   onSelectPackage: (pkg: RobuxPackage) => void;
   colorTheme?: 'light' | 'dark';
   forceMobile?: boolean;
   uiDesignMode?: UiDesignMode;
+  afterPackagesContent?: React.ReactNode;
 }) {
   const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({});
   const isDark = colorTheme === 'dark';
@@ -190,6 +192,8 @@ export function RobuxPackagesAndFaq({
           isMali={isMali}
         />
       </section>
+
+      {afterPackagesContent}
 
       {/* FAQ section */}
       <section aria-labelledby="faq-heading" className="mt-8 pb-8">

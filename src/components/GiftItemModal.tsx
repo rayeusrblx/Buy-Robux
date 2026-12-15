@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertTriangle, Check, Gift, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, Gift, Plus, Search, X } from 'lucide-react';
 import { AdminFriend, formatRobuxDisplay } from './AdminPanelModal';
-import { MarketplaceItem } from './MarketplaceView';
+import { HEADLESS_HORSEMAN, KORBLOX_DEATHSPEAKER, MarketplaceItem } from './MarketplaceView';
 import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import { GiftBundleOptionStyle } from '../data/themes';
 
 interface GiftRecipient {
   id: number | null;
@@ -22,7 +23,14 @@ interface SearchApiPerson {
   avatarUrl: string | null;
 }
 
-type GiftModalStep = 'pick-recipient' | 'confirm-gift' | 'insufficient-robux' | 'success';
+type GiftModalStep =
+  | 'choose-option'
+  | 'pick-recipient'
+  | 'confirm-gift'
+  | 'insufficient-robux'
+  | 'success';
+
+type ChosenGiftOption = 'single' | 'bundle';
 
 interface GiftItemModalProps {
   open: boolean;
@@ -31,8 +39,9 @@ interface GiftItemModalProps {
   compactBalance: boolean;
   friends: AdminFriend[];
   colorTheme?: 'light' | 'dark';
+  giftBundleOptionStyle?: GiftBundleOptionStyle;
   onClose: () => void;
-  onSendGift: (item: MarketplaceItem, recipientUsername: string) => void;
+  onSendGift: (item: MarketplaceItem, recipientUsername: string, chargedPrice?: number) => void;
   onNavigateToBuyRobux?: () => void;
 }
 
@@ -43,11 +52,13 @@ export function GiftItemModal({
   compactBalance,
   friends,
   colorTheme = 'light',
+  giftBundleOptionStyle = 'direct',
   onClose,
   onSendGift,
   onNavigateToBuyRobux,
 }: GiftItemModalProps) {
   const [step, setStep] = useState<GiftModalStep>('pick-recipient');
+  const [selectedGiftOption, setSelectedGiftOption] = useState<ChosenGiftOption>('single');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchApiPerson[]>([]);
@@ -78,12 +89,13 @@ export function GiftItemModal({
       return;
     }
     cancelHoldGift();
-    setStep('pick-recipient');
+    setSelectedGiftOption('single');
+    setStep(giftBundleOptionStyle === 'choose-option' ? 'choose-option' : 'pick-recipient');
     setSearchQuery('');
     setSearchResults([]);
     setSelectedRecipient(null);
     setRemainingBalanceSnapshot(robuxBalance);
-  }, [open, item?.id]);
+  }, [open, item?.id, giftBundleOptionStyle]);
 
   useEffect(() => {
     return () => {
@@ -161,7 +173,20 @@ export function GiftItemModal({
 
   if (!item) return null;
 
-  const canAfford = robuxBalance >= item.price;
+  const isBundleChosen =
+    giftBundleOptionStyle === 'choose-option' && selectedGiftOption === 'bundle';
+  const comboPrimaryItem =
+    item.id === HEADLESS_HORSEMAN.id ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER;
+  const comboSecondaryItem =
+    item.id === HEADLESS_HORSEMAN.id ? KORBLOX_DEATHSPEAKER : HEADLESS_HORSEMAN;
+  const comboPrice = HEADLESS_HORSEMAN.price + KORBLOX_DEATHSPEAKER.price;
+
+  const effectiveGiftPrice = isBundleChosen ? comboPrice : item.price;
+  const effectiveGiftName = isBundleChosen
+    ? `${comboPrimaryItem.name} + ${comboSecondaryItem.name}`
+    : item.name;
+
+  const canAfford = robuxBalance >= effectiveGiftPrice;
   const headerBalance = step === 'success' ? remainingBalanceSnapshot : robuxBalance;
 
   const handleSelectFriend = (friend: AdminFriend) => {
@@ -196,9 +221,9 @@ export function GiftItemModal({
       return;
     }
     cancelHoldGift();
-    const nextBalance = Math.max(0, robuxBalance - item.price);
+    const nextBalance = Math.max(0, robuxBalance - effectiveGiftPrice);
     setRemainingBalanceSnapshot(nextBalance);
-    onSendGift(item, selectedRecipient.username);
+    onSendGift(item, selectedRecipient.username, effectiveGiftPrice);
     setStep('success');
   };
 
@@ -265,7 +290,9 @@ export function GiftItemModal({
                   className={`w-[22px] h-[22px] ${isDark ? 'text-white' : 'text-[#202225]'}`}
                   strokeWidth={2}
                 />
-                <h2 className="text-[19px] font-bold tracking-[-0.015em]">Gift Item</h2>
+                <h2 className="text-[19px] font-bold tracking-[-0.015em]">
+                  {step === 'choose-option' ? 'Choose a option' : 'Gift Item'}
+                </h2>
               </div>
 
               <div className="flex items-center gap-3">
@@ -294,6 +321,130 @@ export function GiftItemModal({
             </div>
 
             <AnimatePresence mode="wait">
+              {/* STEP 0: Choose a option (Current Item + Headless + Korblox) */}
+              {step === 'choose-option' && (
+                <motion.div
+                  key="gift-step-choose-option"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -10 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-6 pt-2"
+                >
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+                    {/* Option 1: Current Item */}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGiftOption('single')}
+                      className={`h-full rounded-[14px] border-2 p-3.5 flex flex-col items-center text-center transition-all cursor-pointer ${
+                        selectedGiftOption === 'single'
+                          ? 'border-[#2558FF] bg-[#2558FF]/6 shadow-[0_6px_18px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#11141B] hover:border-[#374151]'
+                            : 'border-[#E5E7EB] bg-[#f7f7f8] hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div
+                        className={`w-[64px] h-[64px] rounded-[12px] flex items-center justify-center p-1.5 mb-2.5 ${
+                          isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                        }`}
+                      >
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="max-w-full max-h-full object-contain"
+                          draggable={false}
+                        />
+                      </div>
+                      <div className="text-[13.5px] font-bold leading-snug line-clamp-2">
+                        {item.name}
+                      </div>
+                      <div className="mt-1.5 inline-flex items-center gap-1">
+                        <RobuxCoinIcon
+                          className={`w-[14px] h-[14px] ${
+                            isDark ? 'brightness-0 invert' : ''
+                          }`}
+                        />
+                        <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
+                          {item.price === 0 ? 'Free' : item.price.toLocaleString()}
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* Middle Plus Symbol */}
+                    <div
+                      aria-hidden="true"
+                      className={`w-[28px] h-[28px] rounded-full flex items-center justify-center shrink-0 ${
+                        isDark ? 'bg-[#222836] text-[#D1D5DB]' : 'bg-[#F0F1F4] text-[#4B5563]'
+                      }`}
+                    >
+                      <Plus className="w-4 h-4" strokeWidth={2.5} />
+                    </div>
+
+                    {/* Option 2: Headless + Korblox */}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGiftOption('bundle')}
+                      className={`h-full rounded-[14px] border-2 p-3.5 flex flex-col items-center text-center transition-all cursor-pointer ${
+                        selectedGiftOption === 'bundle'
+                          ? 'border-[#2558FF] bg-[#2558FF]/6 shadow-[0_6px_18px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#11141B] hover:border-[#374151]'
+                            : 'border-[#E5E7EB] bg-[#f7f7f8] hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-center gap-1.5 mb-2.5">
+                        <div
+                          className={`w-[50px] h-[64px] rounded-[11px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={HEADLESS_HORSEMAN.imageUrl}
+                            alt={HEADLESS_HORSEMAN.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                        <div
+                          className={`w-[50px] h-[64px] rounded-[11px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={KORBLOX_DEATHSPEAKER.imageUrl}
+                            alt={KORBLOX_DEATHSPEAKER.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                      </div>
+                      <div className="text-[13.5px] font-bold leading-snug">
+                        Headless + Korblox
+                      </div>
+                      <div className="mt-1.5 inline-flex items-center gap-1">
+                        <RobuxCoinIcon
+                          className={`w-[14px] h-[14px] ${
+                            isDark ? 'brightness-0 invert' : ''
+                          }`}
+                        />
+                        <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
+                          {comboPrice.toLocaleString()}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setStep('pick-recipient')}
+                    className="mt-5 w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                  >
+                    Select
+                  </button>
+                </motion.div>
+              )}
+
               {/* STEP 1: Select Recipient (Friends or Directory Search) */}
               {step === 'pick-recipient' && (
                 <motion.div
@@ -310,20 +461,57 @@ export function GiftItemModal({
                       isDark ? 'bg-[#11141B]' : 'bg-[#f7f7f8]'
                     }`}
                   >
-                    <div
-                      className={`w-[50px] h-[50px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
-                        isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
-                      }`}
-                    >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="max-w-full max-h-full object-contain"
-                        draggable={false}
-                      />
-                    </div>
+                    {isBundleChosen ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div
+                          className={`w-[46px] h-[46px] rounded-[10px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={comboPrimaryItem.imageUrl}
+                            alt={comboPrimaryItem.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                        <Plus
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                          strokeWidth={2.5}
+                        />
+                        <div
+                          className={`w-[46px] h-[46px] rounded-[10px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={comboSecondaryItem.imageUrl}
+                            alt={comboSecondaryItem.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-[50px] h-[50px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
+                          isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                        }`}
+                      >
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="max-w-full max-h-full object-contain"
+                          draggable={false}
+                        />
+                      </div>
+                    )}
                     <div className="min-w-0">
-                      <div className="text-[14.5px] font-bold truncate">{item.name}</div>
+                      <div className="text-[14.5px] font-bold leading-snug truncate">
+                        {effectiveGiftName}
+                      </div>
                       <div className="mt-0.5 inline-flex items-center gap-1.5">
                         <RobuxCoinIcon
                           className={`w-[15px] h-[15px] ${
@@ -331,7 +519,7 @@ export function GiftItemModal({
                           }`}
                         />
                         <span className="font-['Montserrat',sans-serif] text-[14px] font-bold tabular-nums">
-                          {item.price === 0 ? 'Free' : item.price.toLocaleString()}
+                          {effectiveGiftPrice === 0 ? 'Free' : effectiveGiftPrice.toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -533,18 +721,53 @@ export function GiftItemModal({
                       isDark ? 'bg-[#11141B]' : 'bg-[#f7f7f8]'
                     }`}
                   >
-                    <div
-                      className={`w-[54px] h-[54px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
-                        isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
-                      }`}
-                    >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="max-w-full max-h-full object-contain"
-                        draggable={false}
-                      />
-                    </div>
+                    {isBundleChosen ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div
+                          className={`w-[48px] h-[48px] rounded-[10px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={comboPrimaryItem.imageUrl}
+                            alt={comboPrimaryItem.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                        <Plus
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                          strokeWidth={2.5}
+                        />
+                        <div
+                          className={`w-[48px] h-[48px] rounded-[10px] flex items-center justify-center p-1 ${
+                            isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                          }`}
+                        >
+                          <img
+                            src={comboSecondaryItem.imageUrl}
+                            alt={comboSecondaryItem.name}
+                            className="max-w-full max-h-full object-contain"
+                            draggable={false}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-[54px] h-[54px] rounded-[10px] flex items-center justify-center p-1 shrink-0 ${
+                          isDark ? 'bg-[#1D2330]' : 'bg-[#E5E7EB]'
+                        }`}
+                      >
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="max-w-full max-h-full object-contain"
+                          draggable={false}
+                        />
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <div
                         className={`text-[12px] ${
@@ -553,7 +776,7 @@ export function GiftItemModal({
                       >
                         Gift Item
                       </div>
-                      <div className="text-[15px] font-bold truncate">{item.name}</div>
+                      <div className="text-[15px] font-bold truncate">{effectiveGiftName}</div>
                       <div className="mt-0.5 inline-flex items-center gap-1.5">
                         <RobuxCoinIcon
                           className={`w-[15px] h-[15px] ${
@@ -561,7 +784,7 @@ export function GiftItemModal({
                           }`}
                         />
                         <span className="font-['Montserrat',sans-serif] text-[14.5px] font-bold tabular-nums">
-                          {item.price === 0 ? 'Free' : item.price.toLocaleString()}
+                          {effectiveGiftPrice === 0 ? 'Free' : effectiveGiftPrice.toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -696,7 +919,7 @@ export function GiftItemModal({
                       isDark ? 'text-[#E5E7EB]' : 'text-[#393B3D]'
                     }`}
                   >
-                    Buy {Math.max(1, item.price - robuxBalance).toLocaleString()} Robux to complete this transaction.
+                    Buy {Math.max(1, effectiveGiftPrice - robuxBalance).toLocaleString()} Robux to complete this transaction.
                   </p>
 
                   <button
@@ -732,7 +955,7 @@ export function GiftItemModal({
                       isDark ? 'text-[#D1D5DB]' : 'text-[#4B5563]'
                     }`}
                   >
-                    You gifted <span className="font-bold">{item.name}</span> to{' '}
+                    You gifted <span className="font-bold">{effectiveGiftName}</span> to{' '}
                     <span className="font-bold">@{selectedRecipient.username}</span>
                   </p>
 

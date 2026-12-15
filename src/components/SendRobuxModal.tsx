@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Calendar, Check, Info, Search, Users, X } from 'lucide-react';
 import { AdminFriend, ConfirmationStyle, formatRobuxDisplay } from './AdminPanelModal';
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
-import { ConfirmationTickColor } from '../data/themes';
+import { ConfirmationTickColor, SendProcessingStyle } from '../data/themes';
 
 interface RecipientProfile {
   id: number | null;
@@ -49,6 +49,7 @@ interface SendRobuxModalProps {
   friends: AdminFriend[];
   initialRecipient?: AdminFriend | null;
   confirmationStyle: ConfirmationStyle;
+  sendProcessingStyle?: SendProcessingStyle;
   tickColor?: ConfirmationTickColor;
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
@@ -65,6 +66,7 @@ export function SendRobuxModal({
   friends,
   initialRecipient = null,
   confirmationStyle,
+  sendProcessingStyle = 'button',
   tickColor = 'black',
   colorTheme = 'light',
   onClose,
@@ -681,8 +683,26 @@ export function SendRobuxModal({
                 </motion.div>
               )}
 
+              {/* STEP 3B: Centered Sending Robux Spinner Screen */}
+              {step === 'confirm-send' && isSending && sendProcessingStyle === 'spinner' && (
+                <motion.div
+                  key="step-sending-spinner"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-10 pt-10 flex flex-col items-center justify-center text-center min-h-[260px]"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="w-[74px] h-[74px] rounded-full bg-white border-[4px] border-[#E5E7EB] border-t-[#2558FF] animate-spin shadow-[0_4px_16px_rgba(0,0,0,0.08)] mb-5"
+                  />
+                  <p className="text-[16.5px] font-medium">Sending Robux</p>
+                </motion.div>
+              )}
+
               {/* STEP 3: Review & Confirm */}
-              {step === 'confirm-send' && selectedRecipient && (
+              {step === 'confirm-send' && selectedRecipient && !(isSending && sendProcessingStyle === 'spinner') && (
                 <motion.div
                   key="step-confirm"
                   initial={{ opacity: 0, x: 12 }}

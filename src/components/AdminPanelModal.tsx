@@ -19,6 +19,7 @@ import {
   Minimize2,
   Monitor,
   Palette,
+  Plus,
   Send,
   ShoppingBag,
   Smartphone,
@@ -38,9 +39,11 @@ import {
   ConfirmationTickColor,
   DevicePreviewMode,
   FeaturedBundleId,
+  GiftBundleOptionStyle,
   GiftButtonColor,
   PAGE_BG_PRESETS,
   PageBgTheme,
+  SendProcessingStyle,
   SidebarProfileStyle,
   UiDesignMode,
 } from '../data/themes';
@@ -118,6 +121,10 @@ export interface AdminPanelModalProps {
   onDeductRobux: (amount: number, recipient: string, reason: string) => boolean;
   confirmationStyle: ConfirmationStyle;
   onChangeConfirmationStyle: (style: ConfirmationStyle) => void;
+  sendProcessingStyle: SendProcessingStyle;
+  onChangeSendProcessingStyle: (style: SendProcessingStyle) => void;
+  giftBundleOptionStyle: GiftBundleOptionStyle;
+  onChangeGiftBundleOptionStyle: (style: GiftBundleOptionStyle) => void;
   onPreviewBannerStyle: () => void;
   pageBgTheme: PageBgTheme;
   onChangePageBgTheme: (bg: PageBgTheme) => void;
@@ -324,6 +331,10 @@ export function AdminPanelModal({
   onDeductRobux,
   confirmationStyle,
   onChangeConfirmationStyle,
+  sendProcessingStyle,
+  onChangeSendProcessingStyle,
+  giftBundleOptionStyle,
+  onChangeGiftBundleOptionStyle,
   onPreviewBannerStyle,
   pageBgTheme,
   onChangePageBgTheme,
@@ -2034,6 +2045,287 @@ export function AdminPanelModal({
                       </div>
                     </div>
                   </button>
+                </div>
+
+                {/* Sending Loading Screen Selector */}
+                <div
+                  className={`pt-4 border-t ${
+                    isDark ? 'border-[#242936]' : 'border-[#eceef2]'
+                  }`}
+                >
+                  <div className="mb-3">
+                    <h4 className="text-[14.5px] font-bold">Sending Loading Style</h4>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose what appears while Robux is sending before showing the final confirmation.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Processing Option 1: Blue Button "Processing" */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSendProcessingStyle('button')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        sendProcessingStyle === 'button'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">Button &ldquo;Processing&rdquo;</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              sendProcessingStyle === 'button'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {sendProcessingStyle === 'button' ? 'Selected' : 'Default'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Keeps the review card visible while the blue button shows a spinner and &ldquo;Processing&rdquo;.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-3.5 grid grid-cols-2 gap-2 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="h-[30px] rounded-[7px] bg-[#2558FF] text-white text-[11px] font-bold flex items-center justify-center gap-1.5">
+                          <span className="w-3 h-3 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+                          <span>Processing</span>
+                        </div>
+                        <div
+                          className={`h-[30px] rounded-[7px] text-[11px] font-bold flex items-center justify-center opacity-60 ${
+                            isDark ? 'bg-[#262C3A] text-white' : 'bg-[#e5e7eb] text-[#202225]'
+                          }`}
+                        >
+                          Edit
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Processing Option 2: Large White Circle + Blue Spinner + "Sending Robux" */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSendProcessingStyle('spinner')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        sendProcessingStyle === 'spinner'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">&ldquo;Sending Robux&rdquo; Circle</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              sendProcessingStyle === 'spinner'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {sendProcessingStyle === 'spinner' ? 'Selected' : 'Clean Screen'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Switches to a large spinning white &amp; blue circle with &ldquo;Sending Robux&rdquo; underneath.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border py-3.5 px-4 flex flex-col items-center justify-center text-center ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="w-[34px] h-[34px] rounded-full bg-white border-[3px] border-[#E5E7EB] border-t-[#2558FF] animate-spin shadow-sm mb-2" />
+                        <div className="text-[12px] font-medium">Sending Robux</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Gift Bundle Option Step Selector */}
+                <div
+                  className={`pt-4 border-t ${
+                    isDark ? 'border-[#242936]' : 'border-[#eceef2]'
+                  }`}
+                >
+                  <div className="mb-3">
+                    <h4 className="text-[14.5px] font-bold">Gift Option Step</h4>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose whether clicking Gift opens the friend picker immediately or shows &ldquo;Choose a option&rdquo; with Headless + Korblox first.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Gift Option 1: Direct Friend Picker */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeGiftBundleOptionStyle('direct')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        giftBundleOptionStyle === 'direct'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">Direct Friend Picker</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              giftBundleOptionStyle === 'direct'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {giftBundleOptionStyle === 'direct' ? 'Selected' : 'Default'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Opens the recipient search &amp; friend list right away for the item you clicked Gift on.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-3 flex items-center gap-2.5 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <img
+                          src="/assets/ui/marketplace/korblox-deathspeaker.png"
+                          alt=""
+                          className="w-[28px] h-[28px] rounded-[6px] bg-[#E5E7EB] p-0.5 object-contain shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-bold truncate">Korblox Deathspeaker</div>
+                          <div className={`text-[10.5px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                            17,000 Robux
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Gift Option 2: Choose a option (Item + Headless + Korblox) */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeGiftBundleOptionStyle('choose-option')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        giftBundleOptionStyle === 'choose-option'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">&ldquo;Choose a option&rdquo; + Combo</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              giftBundleOptionStyle === 'choose-option'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {giftBundleOptionStyle === 'choose-option' ? 'Selected' : '2-Step'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Shows &ldquo;Choose a option&rdquo; with your current item + Headless + Korblox before picking a friend.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-2.5 space-y-2 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 text-center">
+                          <div
+                            className={`rounded-[6px] border p-1.5 ${
+                              isDark ? 'border-[#2E3648] bg-[#11141B]' : 'border-[#E5E7EB] bg-white'
+                            }`}
+                          >
+                            <img
+                              src="/assets/ui/marketplace/korblox-deathspeaker.png"
+                              alt=""
+                              className="w-5 h-5 mx-auto object-contain"
+                            />
+                            <div className="text-[9.5px] font-bold truncate mt-0.5">Korblox</div>
+                          </div>
+                          <Plus className="w-3 h-3 opacity-70" strokeWidth={2.5} />
+                          <div className="rounded-[6px] border border-[#2558FF] bg-[#2558FF]/8 p-1.5">
+                            <div className="flex items-center justify-center gap-0.5">
+                              <img
+                                src="/assets/ui/marketplace/headless-horseman.png"
+                                alt=""
+                                className="w-4 h-5 object-contain"
+                              />
+                              <img
+                                src="/assets/ui/marketplace/korblox-deathspeaker.png"
+                                alt=""
+                                className="w-4 h-5 object-contain"
+                              />
+                            </div>
+                            <div className="text-[9.5px] font-bold truncate mt-0.5">Headless + Korblox</div>
+                          </div>
+                        </div>
+                        <div className="h-[22px] rounded-[6px] bg-[#2558FF] text-white text-[10.5px] font-bold flex items-center justify-center">
+                          Select
+                        </div>
+                      </div>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

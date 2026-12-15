@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { DevicePreviewMode, SidebarProfileStyle, UiDesignMode } from '../data/themes';
 import { RobloxPlusHexIcon, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
-import type { TopTab } from './TopNavBar';
 
 export type SidebarNavId =
   | 'home'
@@ -33,13 +32,9 @@ interface LeftSidebarProps {
   colorTheme: 'light' | 'dark';
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
-  activeTopTab?: TopTab;
-  onSelectTopTab?: (tab: TopTab) => void;
   deviceMode?: DevicePreviewMode;
   uiDesignMode?: UiDesignMode;
 }
-
-const MOBILE_TOP_TABS: TopTab[] = ['Charts', 'Marketplace', 'Create', 'Robux'];
 
 const NAV_ITEMS: { id: SidebarNavId; label: string; iconSrc: string }[] = [
   { id: 'home', label: 'Home', iconSrc: '/assets/ui/icon-home.png' },
@@ -70,8 +65,6 @@ export function LeftSidebar({
   colorTheme,
   mobileOpen = false,
   onCloseMobile,
-  activeTopTab,
-  onSelectTopTab,
   deviceMode = 'pc',
   uiDesignMode = 'normal',
 }: LeftSidebarProps) {
@@ -83,31 +76,7 @@ export function LeftSidebar({
   const renderSidebarInner = (isMobileDrawer: boolean) => (
     <div className="pt-[10px] px-4 pb-6">
       {isMobileDrawer && (
-        <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-black/10 dark:border-white/10">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {MOBILE_TOP_TABS.map((tab) => {
-              const selected = activeTopTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => {
-                    onSelectTopTab?.(tab);
-                    onCloseMobile?.();
-                  }}
-                  className={`px-2.5 py-1 rounded-[7px] text-[12px] font-semibold transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#335FFF] text-white'
-                      : isDark
-                        ? 'bg-[#1D222E] text-[#D1D5DB] hover:bg-[#262C3A]'
-                        : 'bg-[#eceef2] text-[#232527] hover:bg-[#dfe2e8]'
-                  }`}
-                >
-                  {tab}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex items-center justify-end pb-1.5 mb-1">
           <button
             type="button"
             onClick={() => onCloseMobile?.()}

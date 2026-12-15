@@ -23,6 +23,10 @@ export type DevicePreviewMode = 'pc' | 'ipad' | 'mobile';
 
 export type UiDesignMode = 'normal' | 'mali';
 
+export type SendProcessingStyle = 'button' | 'spinner';
+
+export type GiftBundleOptionStyle = 'direct' | 'choose-option';
+
 export type BonusBannerId =
   | 'adopt-me'
   | 'ink-game'

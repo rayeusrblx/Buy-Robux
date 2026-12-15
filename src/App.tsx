@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Check, Monitor, Smartphone, Tablet, Terminal, X } from 'lucide-react';
+import { Check, Monitor, Smartphone, Tablet, Terminal, X } from 'lucide-react';
 import { SearchCategory, TopNavBar, TopTab, GearMenuAction, RobuxMenuAction } from './components/TopNavBar';
 import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
 import { MembershipCard } from './components/MembershipCard';
@@ -48,8 +48,10 @@ import {
   ConfirmationTickColor,
   DevicePreviewMode,
   FeaturedBundleId,
+  GiftBundleOptionStyle,
   GiftButtonColor,
   PageBgTheme,
+  SendProcessingStyle,
   SidebarProfileStyle,
   UiDesignMode,
 } from './data/themes';
@@ -104,7 +106,8 @@ export default function App() {
   const [activeSidebarNav, setActiveSidebarNav] = useState<SidebarNavId>('roblox-plus');
   const [robuxBalance, setRobuxBalance] = useState<number>(0);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
-  const [carouselOffset, setCarouselOffset] = useState<number>(0);
+  const [activePlanDotIndex, setActivePlanDotIndex] = useState<number>(0);
+  const plansCarouselRef = React.useRef<HTMLDivElement | null>(null);
 
   // Admin Panel Account & Appearance State
   const [displayName, setDisplayName] = useState<string>('flanguh');
@@ -136,6 +139,9 @@ export default function App() {
   const [tourStep, setTourStep] = useState<TourStep>(1);
   const [tutorialNotification, setTutorialNotification] = useState<boolean>(false);
   const [confirmationStyle, setConfirmationStyle] = useState<ConfirmationStyle>('modal');
+  const [sendProcessingStyle, setSendProcessingStyle] = useState<SendProcessingStyle>('button');
+  const [giftBundleOptionStyle, setGiftBundleOptionStyle] =
+    useState<GiftBundleOptionStyle>('direct');
   const [adminPanelMode, setAdminPanelMode] = useState<AdminPanelMode>('normal');
   const [buyRobuxUiStyle, setBuyRobuxUiStyle] = useState<BuyRobuxUiStyle>('classic');
   const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
@@ -641,9 +647,6 @@ export default function App() {
     }
   };
 
-  const maxOffset = Math.max(0, MEMBERSHIP_PLANS.length - 3);
-  const visiblePlans = MEMBERSHIP_PLANS.slice(carouselOffset, carouselOffset + 3);
-
   const handleConfirmPlan = (plan: MembershipPlan) => {
     setActivePlanId(plan.id);
     setRobloxPlusBadge(true);
@@ -977,6 +980,64 @@ export default function App() {
         }}
       />
 
+      {/* Mobile Sub-Navigation Bar (Charts, Marketplace, Create, Robux) */}
+      <nav
+        aria-label="Mobile section navigation"
+        className={`${
+          deviceMode === 'mobile'
+            ? 'grid'
+            : deviceMode === 'ipad'
+              ? 'hidden'
+              : 'grid md:hidden'
+        } grid-cols-4 h-[38px] w-full border-b shrink-0 z-40 transition-colors ${
+          uiDesignMode === 'mali'
+            ? isDark
+              ? 'bg-[#121620]/90 border-[#263042] text-[#E5E7EB]'
+              : 'bg-white/90 border-[#dce4e0] text-[#202225]'
+            : isDark
+              ? 'bg-[#14171F] border-[#252A36] text-[#E5E7EB]'
+              : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
+        }`}
+      >
+        {(['Charts', 'Marketplace', 'Create', 'Robux'] as TopTab[]).map((tab) => {
+          const isSelected = activeTopTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => {
+                setPeopleSearchQuery(null);
+                setTransactionsViewOpen(false);
+                setMobileSidebarOpen(false);
+                setActiveTopTab(tab);
+                if (tab !== 'Robux') {
+                  showToast(`Viewing ${tab}`);
+                }
+              }}
+              className={`relative h-full flex items-center justify-center text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
+                isSelected
+                  ? isDark
+                    ? 'font-bold text-white'
+                    : 'font-bold text-[#111213]'
+                  : isDark
+                    ? 'font-medium text-[#D1D5DB] hover:text-white'
+                    : 'font-medium text-[#232527] hover:text-[#111213]'
+              }`}
+            >
+              <span>{tab}</span>
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-0 left-3 right-3 h-[2px] rounded-full ${
+                    isDark ? 'bg-white' : 'bg-[#202225]'
+                  }`}
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Body: Sidebar + Main Viewport */}
       <div
         className={`flex flex-1 overflow-hidden ${
@@ -997,12 +1058,6 @@ export default function App() {
           colorTheme={colorTheme}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
-          activeTopTab={activeTopTab}
-          onSelectTopTab={(tab) => {
-            setPeopleSearchQuery(null);
-            setTransactionsViewOpen(false);
-            setActiveTopTab(tab);
-          }}
           deviceMode={deviceMode}
           uiDesignMode={uiDesignMode}
         />
@@ -1319,97 +1374,8 @@ export default function App() {
                   deviceMode === 'mobile' ? 'px-4' : 'px-4 sm:px-0'
                 }`}
               >
-                {/* Section 1: New on Roblox */}
-                <section aria-labelledby="new-on-roblox-heading">
-                  <div className="flex items-center justify-between gap-4 mb-3.5">
-                    <div className="flex items-center gap-2">
-                      <span className={isDark ? 'brightness-0 invert inline-flex' : 'inline-flex'}>
-                        <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
-                      </span>
-                      <h2
-                        id="new-on-roblox-heading"
-                        className={`text-[23px] font-bold tracking-[-0.02em] leading-tight ${
-                          isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
-                        }`}
-                      >
-                        New on Roblox
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setInfoModalMode('learn-more')}
-                      className={`text-[13.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        isDark
-                          ? 'text-[#D1D5DB] hover:text-[#6B93FF]'
-                          : 'text-[#202225] hover:text-[#335fff]'
-                      }`}
-                    >
-                      Learn more
-                    </button>
-                  </div>
-
-                  {/* 3 Pricing Cards + Carousel Arrow */}
-                  <div className="relative">
-                    {carouselOffset > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setCarouselOffset((o) => Math.max(0, o - 1))}
-                        aria-label="Previous membership plans"
-                        className={`${
-                          deviceMode === 'mobile'
-                            ? 'hidden'
-                            : deviceMode === 'ipad'
-                              ? 'flex'
-                              : 'hidden md:flex'
-                        } w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -left-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105`}
-                      >
-                        <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
-                      </button>
-                    )}
-
-                    <div
-                      className={`grid gap-3 ${
-                        deviceMode === 'mobile'
-                          ? 'grid-cols-1'
-                          : deviceMode === 'ipad'
-                            ? 'grid-cols-2'
-                            : 'grid-cols-1 md:grid-cols-3'
-                      }`}
-                    >
-                      {visiblePlans.map((plan) => (
-                        <MembershipCard
-                          key={plan.id}
-                          plan={plan}
-                          isActive={activePlanId === plan.id}
-                          hasAnyActivePlan={activePlanId !== null}
-                          colorTheme={colorTheme}
-                          uiDesignMode={uiDesignMode}
-                          onSelect={(p) => setCheckoutPlan(p)}
-                        />
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCarouselOffset((o) => (o < maxOffset ? o + 1 : 0))
-                      }
-                      aria-label="More membership plans"
-                      className={`${
-                        deviceMode === 'mobile'
-                          ? 'hidden'
-                          : deviceMode === 'ipad'
-                            ? 'flex'
-                            : 'hidden md:flex'
-                      } w-[38px] h-[38px] rounded-full bg-[#242629]/90 hover:bg-[#111213] text-white items-center justify-center shadow-md absolute -right-[19px] top-1/2 -translate-y-1/2 z-10 cursor-pointer transition-transform hover:scale-105`}
-                    >
-                      <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
-                    </button>
-                  </div>
-                </section>
-
-                {/* Section 2: Bonus item we picked for you */}
-                <section aria-labelledby="bonus-item-heading" className="mt-6">
+                {/* Section 1: Bonus item we picked for you */}
+                <section aria-labelledby="bonus-item-heading" className="mt-1">
                   <h2
                     id="bonus-item-heading"
                     className={`text-[23px] font-bold tracking-[-0.02em] leading-tight mb-3 ${
@@ -1440,12 +1406,121 @@ export default function App() {
                   </button>
                 </section>
 
-                {/* Section 3 & 4: Robux Tiers, Robux packages & FAQ */}
+                {/* Section 2 & 3: Robux Tiers, Robux packages, New on Roblox (scroll carousel) & FAQ */}
                 <RobuxPackagesAndFaq
                   colorTheme={colorTheme}
                   forceMobile={deviceMode === 'mobile'}
                   uiDesignMode={uiDesignMode}
                   onSelectPackage={(pkg) => setSelectedPackage(pkg)}
+                  afterPackagesContent={
+                    <section aria-labelledby="new-on-roblox-heading" className="mt-7">
+                      <div className="flex items-center justify-between gap-4 mb-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className={isDark ? 'brightness-0 invert inline-flex' : 'inline-flex'}>
+                            <RobloxPlusHexIcon className="w-[24px] h-[24px]" />
+                          </span>
+                          <h2
+                            id="new-on-roblox-heading"
+                            className={`text-[23px] font-bold tracking-[-0.02em] leading-tight ${
+                              isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
+                            }`}
+                          >
+                            New on Roblox
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setInfoModalMode('learn-more')}
+                          className={`text-[13.5px] font-medium underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap ${
+                            isDark
+                              ? 'text-[#D1D5DB] hover:text-[#6B93FF]'
+                              : 'text-[#202225] hover:text-[#335fff]'
+                          }`}
+                        >
+                          Learn more
+                        </button>
+                      </div>
+
+                      {/* Horizontally Scrollable Membership Cards (No Arrow Circles) */}
+                      <div
+                        ref={plansCarouselRef}
+                        onScroll={(e) => {
+                          const el = e.currentTarget;
+                          const maxScroll = Math.max(1, el.scrollWidth - el.clientWidth);
+                          const ratio = Math.min(1, Math.max(0, el.scrollLeft / maxScroll));
+                          const nextIndex = Math.min(
+                            MEMBERSHIP_PLANS.length - 1,
+                            Math.round(ratio * (MEMBERSHIP_PLANS.length - 1))
+                          );
+                          setActivePlanDotIndex(nextIndex);
+                        }}
+                        className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+                      >
+                        {MEMBERSHIP_PLANS.map((plan) => (
+                          <div
+                            key={plan.id}
+                            className={`${
+                              deviceMode === 'mobile'
+                                ? 'w-[264px]'
+                                : deviceMode === 'ipad'
+                                  ? 'w-[258px]'
+                                  : 'w-[264px] sm:w-[238px]'
+                            } shrink-0 snap-start`}
+                          >
+                            <MembershipCard
+                              plan={plan}
+                              isActive={activePlanId === plan.id}
+                              hasAnyActivePlan={activePlanId !== null}
+                              colorTheme={colorTheme}
+                              uiDesignMode={uiDesignMode}
+                              onSelect={(p) => setCheckoutPlan(p)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* 4 Centered Pagination Dots */}
+                      <div
+                        className="mt-3 flex items-center justify-center gap-2"
+                        role="tablist"
+                        aria-label="Membership plan slides"
+                      >
+                        {MEMBERSHIP_PLANS.map((plan, idx) => {
+                          const isDotActive = activePlanDotIndex === idx;
+                          return (
+                            <button
+                              key={plan.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={isDotActive}
+                              aria-label={`View ${plan.name}`}
+                              onClick={() => {
+                                const container = plansCarouselRef.current;
+                                if (!container) return;
+                                const child = container.children[idx] as HTMLElement | undefined;
+                                if (child) {
+                                  container.scrollTo({
+                                    left: child.offsetLeft,
+                                    behavior: 'smooth',
+                                  });
+                                }
+                                setActivePlanDotIndex(idx);
+                              }}
+                              className={`w-[7px] h-[7px] rounded-full transition-colors cursor-pointer ${
+                                isDotActive
+                                  ? isDark
+                                    ? 'bg-[#E5E7EB]'
+                                    : 'bg-[#B9BFC9]'
+                                  : isDark
+                                    ? 'bg-[#262B38] hover:bg-[#374151]'
+                                    : 'bg-[#ECEEF2] hover:bg-[#D5D8DF]'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    </section>
+                  }
                 />
               </div>
 
@@ -1503,6 +1578,7 @@ export default function App() {
         friends={adminFriends}
         initialRecipient={sendRobuxRecipient}
         confirmationStyle={confirmationStyle}
+        sendProcessingStyle={sendProcessingStyle}
         tickColor={tickColor}
         colorTheme={colorTheme}
         onClose={() => {
@@ -1525,11 +1601,13 @@ export default function App() {
         compactBalance={compactBalance}
         friends={adminFriends}
         colorTheme={colorTheme}
+        giftBundleOptionStyle={giftBundleOptionStyle}
         onClose={() => setGiftItemTarget(null)}
-        onSendGift={(item) => {
-          if (robuxBalance < item.price) return;
-          setRobuxBalance((prev) => prev - item.price);
-          setOutgoingRobux((prev) => prev + item.price);
+        onSendGift={(item, _recipientUsername, chargedPrice) => {
+          const cost = typeof chargedPrice === 'number' ? chargedPrice : item.price;
+          if (robuxBalance < cost) return;
+          setRobuxBalance((prev) => prev - cost);
+          setOutgoingRobux((prev) => prev + cost);
         }}
         onNavigateToBuyRobux={() => {
           setPeopleSearchQuery(null);
@@ -1647,6 +1725,10 @@ export default function App() {
         }}
         confirmationStyle={confirmationStyle}
         onChangeConfirmationStyle={(style) => setConfirmationStyle(style)}
+        sendProcessingStyle={sendProcessingStyle}
+        onChangeSendProcessingStyle={(style) => setSendProcessingStyle(style)}
+        giftBundleOptionStyle={giftBundleOptionStyle}
+        onChangeGiftBundleOptionStyle={(style) => setGiftBundleOptionStyle(style)}
         onPreviewBannerStyle={() => triggerSentBanner(100)}
         pageBgTheme={pageBgTheme}
         onChangePageBgTheme={(bg) => setPageBgTheme(bg)}

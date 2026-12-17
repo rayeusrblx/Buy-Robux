@@ -27,6 +27,8 @@ export type SendProcessingStyle = 'button' | 'spinner';
 
 export type GiftBundleOptionStyle = 'direct' | 'choose-option';
 
+export type SendRobuxFlowStyle = 'standard' | 'pls-donate';
+
 export type BonusBannerId =
   | 'adopt-me'
   | 'ink-game'

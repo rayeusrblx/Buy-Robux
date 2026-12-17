@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Monitor, Smartphone, Tablet, Terminal, X } from 'lucide-react';
+import { Check, Gift, Monitor, RotateCcw, Smartphone, Tablet, Terminal, Upload, X } from 'lucide-react';
 import { SearchCategory, TopNavBar, TopTab, GearMenuAction, RobuxMenuAction } from './components/TopNavBar';
 import { LeftSidebar, SidebarNavId } from './components/LeftSidebar';
 import { MembershipCard } from './components/MembershipCard';
-import { HeroWireframeMesh, RobloxPlusHexIcon, RobloxTiltLogo } from './components/RobloxIcons';
+import {
+  BlueExplosionIcon,
+  HeroWireframeMesh,
+  RobloxPlusHexIcon,
+  RobloxTiltLogo,
+  RobuxCoinIcon,
+} from './components/RobloxIcons';
 import {
   BuyRobuxPackageModal,
   ChatDrawer,
@@ -52,6 +58,7 @@ import {
   GiftButtonColor,
   PageBgTheme,
   SendProcessingStyle,
+  SendRobuxFlowStyle,
   SidebarProfileStyle,
   UiDesignMode,
 } from './data/themes';
@@ -140,8 +147,14 @@ export default function App() {
   const [tutorialNotification, setTutorialNotification] = useState<boolean>(false);
   const [confirmationStyle, setConfirmationStyle] = useState<ConfirmationStyle>('modal');
   const [sendProcessingStyle, setSendProcessingStyle] = useState<SendProcessingStyle>('button');
+  const [sendFlowStyle, setSendFlowStyle] = useState<SendRobuxFlowStyle>('standard');
   const [giftBundleOptionStyle, setGiftBundleOptionStyle] =
     useState<GiftBundleOptionStyle>('direct');
+  const [hiddenGiftEditorEnabled, setHiddenGiftEditorEnabled] = useState<boolean>(false);
+  const [hiddenGiftEditorOpen, setHiddenGiftEditorOpen] = useState<boolean>(false);
+  const [plsDonateItemName, setPlsDonateItemName] = useState<string>('Permanent Control - Gift');
+  const [plsDonateItemPrice, setPlsDonateItemPrice] = useState<number>(4000);
+  const [plsDonateItemImageUrl, setPlsDonateItemImageUrl] = useState<string | null>(null);
   const [adminPanelMode, setAdminPanelMode] = useState<AdminPanelMode>('normal');
   const [buyRobuxUiStyle, setBuyRobuxUiStyle] = useState<BuyRobuxUiStyle>('classic');
   const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
@@ -159,7 +172,10 @@ export default function App() {
   const [ownedMarketplaceIds, setOwnedMarketplaceIds] = useState<string[]>([]);
   const [marketplaceCartIds, setMarketplaceCartIds] = useState<string[]>([]);
   const [marketplacePurchasedVisible, setMarketplacePurchasedVisible] = useState<boolean>(false);
+  const [plsSentGiftVisible, setPlsSentGiftVisible] = useState<boolean>(false);
   const purchasedToastTimerRef = React.useRef<number | null>(null);
+  const plsSentGiftTimerRef = React.useRef<number | null>(null);
+  const giftImageInputRef = React.useRef<HTMLInputElement | null>(null);
   const unlockIntroVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const prevWebsiteUnlockedRef = React.useRef<boolean>(false);
 
@@ -203,6 +219,9 @@ export default function App() {
     return () => {
       if (purchasedToastTimerRef.current !== null) {
         window.clearTimeout(purchasedToastTimerRef.current);
+      }
+      if (plsSentGiftTimerRef.current !== null) {
+        window.clearTimeout(plsSentGiftTimerRef.current);
       }
     };
   }, []);
@@ -539,6 +558,17 @@ export default function App() {
     }, 4500);
   };
 
+  const triggerPlsSentGiftBanner = () => {
+    setPlsSentGiftVisible(true);
+    if (plsSentGiftTimerRef.current !== null) {
+      window.clearTimeout(plsSentGiftTimerRef.current);
+    }
+    plsSentGiftTimerRef.current = window.setTimeout(() => {
+      plsSentGiftTimerRef.current = null;
+      setPlsSentGiftVisible(false);
+    }, 6000);
+  };
+
   const handleUnlockWithKey = async (
     rawKey: string
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -660,7 +690,7 @@ export default function App() {
     if (amount > robuxBalance || amount <= 0) return;
     setRobuxBalance((prev) => prev - amount);
     setOutgoingRobux((prev) => prev + amount);
-    if (confirmationStyle === 'banner') {
+    if (confirmationStyle === 'banner' && sendFlowStyle !== 'pls-donate') {
       triggerSentBanner(amount);
     }
   };
@@ -1236,6 +1266,28 @@ export default function App() {
             )}
           </AnimatePresence>
 
+          {/* PLS Donate "Sent Gift!" Pink Oval Pill near bottom middle (6 seconds) */}
+          <AnimatePresence>
+            {plsSentGiftVisible && (
+              <motion.div
+                key="pls-sent-gift-oval"
+                role="status"
+                initial={{ opacity: 0, y: 20, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[95] pointer-events-none"
+              >
+                <div className="rounded-full bg-[#FF4D94] px-6 py-3 shadow-[0_10px_28px_rgba(255,77,148,0.42)] flex items-center gap-2.5 text-white">
+                  <Gift className="w-[20px] h-[20px] text-white shrink-0" strokeWidth={2.2} />
+                  <span className="text-[16px] font-extrabold tracking-[-0.01em] whitespace-nowrap">
+                    Sent Gift!
+                  </span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {peopleSearchQuery !== null ? (
             <PeopleSearchView
               searchQuery={peopleSearchQuery}
@@ -1579,12 +1631,17 @@ export default function App() {
         initialRecipient={sendRobuxRecipient}
         confirmationStyle={confirmationStyle}
         sendProcessingStyle={sendProcessingStyle}
+        sendFlowStyle={sendFlowStyle}
+        plsDonateItemName={plsDonateItemName}
+        plsDonateItemPrice={plsDonateItemPrice}
+        plsDonateItemImageUrl={plsDonateItemImageUrl}
         tickColor={tickColor}
         colorTheme={colorTheme}
         onClose={() => {
           setSendRobuxOpen(false);
           setSendRobuxRecipient(null);
         }}
+        onPlsDonateCompleteClose={triggerPlsSentGiftBanner}
         onSend={handleSendRobux}
         onNavigateToBuyRobux={() => {
           setPeopleSearchQuery(null);
@@ -1727,8 +1784,12 @@ export default function App() {
         onChangeConfirmationStyle={(style) => setConfirmationStyle(style)}
         sendProcessingStyle={sendProcessingStyle}
         onChangeSendProcessingStyle={(style) => setSendProcessingStyle(style)}
+        sendFlowStyle={sendFlowStyle}
+        onChangeSendFlowStyle={(style) => setSendFlowStyle(style)}
         giftBundleOptionStyle={giftBundleOptionStyle}
         onChangeGiftBundleOptionStyle={(style) => setGiftBundleOptionStyle(style)}
+        hiddenGiftEditorEnabled={hiddenGiftEditorEnabled}
+        onToggleHiddenGiftEditor={(enabled) => setHiddenGiftEditorEnabled(enabled)}
         onPreviewBannerStyle={() => triggerSentBanner(100)}
         pageBgTheme={pageBgTheme}
         onChangePageBgTheme={(bg) => setPageBgTheme(bg)}
@@ -1807,6 +1868,160 @@ export default function App() {
           }, 6000);
         }}
       />
+
+      {hiddenGiftEditorEnabled && (
+        <button
+          type="button"
+          onClick={() => setHiddenGiftEditorOpen(true)}
+          tabIndex={-1}
+          className="fixed bottom-0 right-0 w-[88px] h-[88px] z-[65] opacity-0 bg-transparent border-0 p-0 m-0 select-none cursor-default focus:outline-none"
+        />
+      )}
+
+      <AnimatePresence>
+        {hiddenGiftEditorOpen && (
+          <motion.div
+            key="hidden-gift-editor-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setHiddenGiftEditorOpen(false)}
+            className="fixed inset-0 z-[90] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[440px] rounded-[18px] bg-[#1B1D22] border border-[#2C303A] text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)] p-5"
+            >
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="text-[17px] font-bold text-white">Edit Buy Item</h3>
+                <button
+                  type="button"
+                  onClick={() => setHiddenGiftEditorOpen(false)}
+                  aria-label="Close"
+                  className="w-[28px] h-[28px] rounded-[6px] flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </button>
+              </div>
+
+              {/* Image on left + Title & Robux Amount right next to it */}
+              <div className="flex items-start gap-3.5 mb-5">
+                <div className="shrink-0 flex flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => giftImageInputRef.current?.click()}
+                    className="group relative w-[62px] h-[62px] rounded-[10px] overflow-hidden border border-[#323846] hover:border-[#3B66FF] bg-[#12151C] transition-colors cursor-pointer flex items-center justify-center"
+                    title="Click to upload custom image"
+                  >
+                    {plsDonateItemImageUrl ? (
+                      <img
+                        src={plsDonateItemImageUrl}
+                        alt={plsDonateItemName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <BlueExplosionIcon className="w-[62px] h-[62px]" />
+                    )}
+                    <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                      <Upload className="w-4 h-4 text-white" />
+                    </span>
+                  </button>
+                  <input
+                    ref={giftImageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setPlsDonateItemImageUrl(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2">
+                  <input
+                    type="text"
+                    value={plsDonateItemName}
+                    onChange={(e) => setPlsDonateItemName(e.target.value)}
+                    placeholder="Permanent Control - Gift"
+                    aria-label="Buy item title"
+                    className="w-full h-[36px] px-3 rounded-[9px] bg-[#12151C] border border-[#2E3442] focus:border-[#3B66FF] text-[14px] font-bold text-white focus:outline-none"
+                  />
+
+                  <div className="flex items-center gap-2 h-[36px] px-3 rounded-[9px] bg-[#12151C] border border-[#2E3442] focus-within:border-[#3B66FF]">
+                    <RobuxCoinIcon className="w-[15px] h-[15px] brightness-0 invert shrink-0" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={plsDonateItemPrice.toLocaleString()}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^\d]/g, '');
+                        const parsed = digits ? Math.max(0, parseInt(digits, 10) || 0) : 0;
+                        setPlsDonateItemPrice(parsed);
+                      }}
+                      aria-label="Buy item price"
+                      className="w-full bg-transparent font-['Montserrat',sans-serif] text-[14px] font-semibold tabular-nums text-[#E5E7EB] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <input
+                  type="url"
+                  value={
+                    plsDonateItemImageUrl && !plsDonateItemImageUrl.startsWith('data:')
+                      ? plsDonateItemImageUrl
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setPlsDonateItemImageUrl(val || null);
+                  }}
+                  placeholder="Optional image URL (or click image above to upload)"
+                  aria-label="Custom image URL"
+                  className="w-full h-[36px] px-3 rounded-[9px] bg-[#12151C] border border-[#2E3442] focus:border-[#3B66FF] text-[12.5px] text-[#D1D5DB] placeholder:text-[#6B7280] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlsDonateItemName('Permanent Control - Gift');
+                    setPlsDonateItemPrice(4000);
+                    setPlsDonateItemImageUrl(null);
+                  }}
+                  className="h-[40px] px-3.5 rounded-[10px] bg-[#262B36] hover:bg-[#323846] text-[#E5E7EB] text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHiddenGiftEditorOpen(false)}
+                  className="flex-1 h-[40px] rounded-[10px] bg-[#3B66FF] hover:bg-[#2F57E8] text-white text-[14px] font-bold transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       </div>
     </div>
   );

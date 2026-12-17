@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertTriangle, Calendar, Check, Info, Search, Users, X } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Info, Pencil, Search, Users, X } from 'lucide-react';
 import { AdminFriend, ConfirmationStyle, formatRobuxDisplay } from './AdminPanelModal';
-import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
-import { ConfirmationTickColor, SendProcessingStyle } from '../data/themes';
+import { BlueExplosionIcon, RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import {
+  ConfirmationTickColor,
+  SendProcessingStyle,
+  SendRobuxFlowStyle,
+} from '../data/themes';
 
 interface RecipientProfile {
   id: number | null;
@@ -40,7 +44,13 @@ type ModalStep =
   | 'enter-amount'
   | 'confirm-send'
   | 'insufficient-robux'
-  | 'success';
+  | 'success'
+  | 'pls-donate-connect'
+  | 'pls-donate-connecting'
+  | 'pls-donate-amount'
+  | 'pls-donate-confirm'
+  | 'pls-donate-buy-item'
+  | 'pls-donate-purchased';
 
 interface SendRobuxModalProps {
   open: boolean;
@@ -50,14 +60,20 @@ interface SendRobuxModalProps {
   initialRecipient?: AdminFriend | null;
   confirmationStyle: ConfirmationStyle;
   sendProcessingStyle?: SendProcessingStyle;
+  sendFlowStyle?: SendRobuxFlowStyle;
+  plsDonateItemName?: string;
+  plsDonateItemPrice?: number;
+  plsDonateItemImageUrl?: string | null;
   tickColor?: ConfirmationTickColor;
   colorTheme?: 'light' | 'dark';
   onClose: () => void;
+  onPlsDonateCompleteClose?: () => void;
   onSend: (recipient: string, amount: number) => void;
   onNavigateToBuyRobux?: () => void;
 }
 
 const AMOUNT_PRESETS = [25, 50, 100, 200];
+const PLS_DONATE_PRESETS = [500, 2500, 5450];
 
 export function SendRobuxModal({
   open,
@@ -67,9 +83,14 @@ export function SendRobuxModal({
   initialRecipient = null,
   confirmationStyle,
   sendProcessingStyle = 'button',
+  sendFlowStyle = 'standard',
+  plsDonateItemName = 'Permanent Control - Gift',
+  plsDonateItemPrice = 4000,
+  plsDonateItemImageUrl = null,
   tickColor = 'black',
   colorTheme = 'light',
   onClose,
+  onPlsDonateCompleteClose,
   onSend,
   onNavigateToBuyRobux,
 }: SendRobuxModalProps) {
@@ -84,9 +105,17 @@ export function SendRobuxModal({
   const [sentAmount, setSentAmount] = useState(0);
   const [remainingBalanceSnapshot, setRemainingBalanceSnapshot] = useState(robuxBalance);
   const [isSending, setIsSending] = useState(false);
+  const [plsBuyReady, setPlsBuyReady] = useState(false);
+  const [plsBuyClicked, setPlsBuyClicked] = useState(false);
+  const [overrideBuyPrice, setOverrideBuyPrice] = useState<number | null>(null);
 
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const plsAmountInputRef = useRef<HTMLInputElement>(null);
+  const prevPropPriceRef = useRef<number>(plsDonateItemPrice);
   const sendTimerRef = useRef<number | null>(null);
+  const plsConnectTimerRef = useRef<number | null>(null);
+  const plsBuySweepTimerRef = useRef<number | null>(null);
+  const plsBuyClickTimerRef = useRef<number | null>(null);
   const isDark = colorTheme === 'dark';
 
   const hydrateRecipientDetails = async (query: string, current: RecipientProfile) => {
@@ -114,16 +143,39 @@ export function SendRobuxModal({
     }
   };
 
+  const clearPlsTimers = () => {
+    if (plsConnectTimerRef.current !== null) {
+      window.clearTimeout(plsConnectTimerRef.current);
+      plsConnectTimerRef.current = null;
+    }
+    if (plsBuySweepTimerRef.current !== null) {
+      window.clearTimeout(plsBuySweepTimerRef.current);
+      plsBuySweepTimerRef.current = null;
+    }
+    if (plsBuyClickTimerRef.current !== null) {
+      window.clearTimeout(plsBuyClickTimerRef.current);
+      plsBuyClickTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       if (sendTimerRef.current !== null) {
         window.clearTimeout(sendTimerRef.current);
         sendTimerRef.current = null;
       }
+      clearPlsTimers();
       setIsSending(false);
+      setPlsBuyReady(false);
+      setPlsBuyClicked(false);
+      setOverrideBuyPrice(null);
       return;
     }
+    clearPlsTimers();
     setIsSending(false);
+    setPlsBuyReady(false);
+    setPlsBuyClicked(false);
+    setOverrideBuyPrice(null);
     setSearchQuery('');
     setSearchResults([]);
     setAmountStr('0');
@@ -144,19 +196,20 @@ export function SendRobuxModal({
         friendsCount: null,
       };
       setSelectedRecipient(profile);
-      setStep('enter-amount');
+      setStep(sendFlowStyle === 'pls-donate' ? 'pls-donate-connect' : 'enter-amount');
       void hydrateRecipientDetails(initialRecipient.username, profile);
     } else {
       setSelectedRecipient(null);
       setStep('pick-recipient');
     }
-  }, [open, initialRecipient]);
+  }, [open, initialRecipient, sendFlowStyle]);
 
   useEffect(() => {
     return () => {
       if (sendTimerRef.current !== null) {
         window.clearTimeout(sendTimerRef.current);
       }
+      clearPlsTimers();
     };
   }, []);
 
@@ -168,7 +221,43 @@ export function SendRobuxModal({
       }, 60);
       return () => window.clearTimeout(id);
     }
+    if (open && step === 'pls-donate-amount') {
+      const id = window.setTimeout(() => {
+        plsAmountInputRef.current?.focus();
+        plsAmountInputRef.current?.select();
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
   }, [open, step]);
+
+  useEffect(() => {
+    if (!open || step !== 'pls-donate-buy-item') return;
+    setPlsBuyReady(false);
+    setPlsBuyClicked(false);
+    if (plsBuySweepTimerRef.current !== null) {
+      window.clearTimeout(plsBuySweepTimerRef.current);
+    }
+    plsBuySweepTimerRef.current = window.setTimeout(() => {
+      plsBuySweepTimerRef.current = null;
+      setPlsBuyReady(true);
+    }, 1350);
+
+    return () => {
+      if (plsBuySweepTimerRef.current !== null) {
+        window.clearTimeout(plsBuySweepTimerRef.current);
+        plsBuySweepTimerRef.current = null;
+      }
+    };
+  }, [open, step]);
+
+  useEffect(() => {
+    if (prevPropPriceRef.current !== plsDonateItemPrice) {
+      prevPropPriceRef.current = plsDonateItemPrice;
+      if (open) {
+        setOverrideBuyPrice(plsDonateItemPrice);
+      }
+    }
+  }, [plsDonateItemPrice, open]);
 
   useEffect(() => {
     if (!open || step !== 'pick-recipient') return;
@@ -255,8 +344,21 @@ export function SendRobuxModal({
 
   const parsedAmount = Math.max(0, parseInt(amountStr.replace(/,/g, '') || '0', 10) || 0);
   const canProceedFromAmount = parsedAmount > 0;
+  const buyItemDisplayPrice =
+    overrideBuyPrice !== null
+      ? overrideBuyPrice
+      : parsedAmount > 0
+        ? parsedAmount
+        : plsDonateItemPrice;
   const headerBalance =
     step === 'success' ? remainingBalanceSnapshot : robuxBalance;
+
+  const handleRequestClose = () => {
+    if (step === 'pls-donate-purchased') {
+      onPlsDonateCompleteClose?.();
+    }
+    onClose();
+  };
 
   const handleSelectFriend = (friend: AdminFriend) => {
     const numericId = friend.id.replace(/^f-/, '');
@@ -273,7 +375,7 @@ export function SendRobuxModal({
     };
     setSelectedRecipient(profile);
     setAmountStr('0');
-    setStep('enter-amount');
+    setStep(sendFlowStyle === 'pls-donate' ? 'pls-donate-connect' : 'enter-amount');
     void hydrateRecipientDetails(friend.username, profile);
   };
 
@@ -290,8 +392,37 @@ export function SendRobuxModal({
     };
     setSelectedRecipient(profile);
     setAmountStr('0');
-    setStep('enter-amount');
+    setStep(sendFlowStyle === 'pls-donate' ? 'pls-donate-connect' : 'enter-amount');
     void hydrateRecipientDetails(String(person.id), profile);
+  };
+
+  const handleStartPlsDonateConnect = () => {
+    setStep('pls-donate-connecting');
+    if (plsConnectTimerRef.current !== null) {
+      window.clearTimeout(plsConnectTimerRef.current);
+    }
+    plsConnectTimerRef.current = window.setTimeout(() => {
+      plsConnectTimerRef.current = null;
+      setStep('pls-donate-amount');
+    }, 4000);
+  };
+
+  const handleClickPlsDonateBuy = () => {
+    if (!plsBuyReady || plsBuyClicked) return;
+    setPlsBuyClicked(true);
+    const recipientName = selectedRecipient?.displayName ?? 'Recipient';
+    const amountToSend = parsedAmount;
+    if (plsBuyClickTimerRef.current !== null) {
+      window.clearTimeout(plsBuyClickTimerRef.current);
+    }
+    plsBuyClickTimerRef.current = window.setTimeout(() => {
+      plsBuyClickTimerRef.current = null;
+      if (amountToSend > 0) {
+        onSend(recipientName, amountToSend);
+      }
+      setSentAmount(amountToSend);
+      setStep('pls-donate-purchased');
+    }, 650);
   };
 
   const handleConfirmSend = () => {
@@ -338,7 +469,7 @@ export function SendRobuxModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1.5px] flex items-center justify-center p-4"
-          onClick={onClose}
+          onClick={handleRequestClose}
           role="dialog"
           aria-modal="true"
           aria-label="Send Robux"
@@ -349,49 +480,61 @@ export function SendRobuxModal({
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 380, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[495px] rounded-[18px] shadow-[0_24px_60px_rgba(0,0,0,0.22)] overflow-hidden transition-colors ${
-              isDark
-                ? 'bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
-                : 'bg-white text-[#202225]'
+            className={`w-full rounded-[18px] shadow-[0_24px_60px_rgba(0,0,0,0.34)] overflow-hidden transition-colors ${
+              step === 'pls-donate-buy-item' || step === 'pls-donate-purchased'
+                ? 'max-w-[440px] bg-[#1B1D22] border border-[#2C303A] text-white'
+                : step === 'pls-donate-confirm'
+                  ? isDark
+                    ? 'max-w-[410px] bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
+                    : 'max-w-[410px] bg-white text-[#202225]'
+                  : isDark
+                    ? 'max-w-[495px] bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
+                    : 'max-w-[495px] bg-white text-[#202225]'
             }`}
           >
             {/* Modal Header */}
-            <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <RobloxPlusHexIcon
-                  className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
-                />
-                <h2 className="text-[18.5px] font-bold tracking-[-0.015em]">Send Robux</h2>
-              </div>
+            {step !== 'pls-donate-confirm' &&
+              step !== 'pls-donate-buy-item' &&
+              step !== 'pls-donate-purchased' && (
+                <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <RobloxPlusHexIcon
+                      className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
+                    />
+                    <h2 className="text-[18.5px] font-bold tracking-[-0.015em]">Send Robux</h2>
+                  </div>
 
-              <div className="flex items-center gap-3">
-                <div className="inline-flex items-center gap-1.5">
-                  <RobuxCoinIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
-                  />
-                  <span className="font-['Montserrat',sans-serif] text-[15px] font-semibold tabular-nums">
-                    {formatRobuxDisplay(headerBalance, compactBalance)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="inline-flex items-center gap-1.5">
+                      <RobuxCoinIcon
+                        className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
+                      />
+                      <span className="font-['Montserrat',sans-serif] text-[15px] font-semibold tabular-nums">
+                        {formatRobuxDisplay(headerBalance, compactBalance)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close Send Robux"
+                      className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center transition-colors cursor-pointer ${
+                        step === 'enter-amount' ||
+                        step === 'confirm-send' ||
+                        step === 'pls-donate-amount'
+                          ? isDark
+                            ? 'bg-[#222836] hover:bg-[#2C3344] text-[#D1D5DB]'
+                            : 'bg-[#f2f3f5] hover:bg-[#e5e7ec] text-[#202225]'
+                          : isDark
+                            ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
+                            : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
+                      }`}
+                    >
+                      <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                    </button>
+                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close Send Robux"
-                  className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center transition-colors cursor-pointer ${
-                    step === 'enter-amount' || step === 'confirm-send'
-                      ? isDark
-                        ? 'bg-[#222836] hover:bg-[#2C3344] text-[#D1D5DB]'
-                        : 'bg-[#f2f3f5] hover:bg-[#e5e7ec] text-[#202225]'
-                      : isDark
-                        ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
-                        : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
-                  }`}
-                >
-                  <X className="w-[18px] h-[18px]" strokeWidth={2} />
-                </button>
-              </div>
-            </div>
+              )}
 
             <AnimatePresence mode="wait">
               {/* STEP 1: Friend Picker & Live Search */}
@@ -928,6 +1071,371 @@ export function SendRobuxModal({
                   >
                     OK
                   </button>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 1: Connect PLS Donate */}
+              {step === 'pls-donate-connect' && (
+                <motion.div
+                  key="step-pls-connect"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-6 pt-2 flex flex-col items-center text-center"
+                >
+                  <div className="w-[172px] h-[172px] rounded-[16px] overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.14)] border border-black/10 mb-4 bg-[#141821]">
+                    <img
+                      src="/assets/aistudio/IMG_20261217_174801_0de9bcd1.jpg"
+                      alt="PLS DONATE"
+                      className="w-full h-full object-cover select-none"
+                      draggable={false}
+                    />
+                  </div>
+
+                  <h3 className="text-[18px] font-bold tracking-[-0.015em] mb-5">
+                    Connect PLS Donate
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={handleStartPlsDonateConnect}
+                    className="w-full h-[46px] rounded-[11px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                  >
+                    Connect
+                  </button>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 2: Connecting Spinner (4 Seconds) */}
+              {step === 'pls-donate-connecting' && (
+                <motion.div
+                  key="step-pls-connecting"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 pb-10 pt-10 flex flex-col items-center justify-center text-center min-h-[260px]"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="w-[74px] h-[74px] rounded-full bg-white border-[4px] border-[#E5E7EB] border-t-[#2558FF] animate-spin shadow-[0_4px_16px_rgba(0,0,0,0.08)] mb-5"
+                  />
+                  <p className="text-[16.5px] font-medium">Connecting</p>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 3: Amount Selection UI */}
+              {step === 'pls-donate-amount' && selectedRecipient && (
+                <motion.div
+                  key="step-pls-amount"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.15 }}
+                  className="px-6 pb-6 pt-2 flex flex-col items-center text-center"
+                >
+                  {/* Selected recipient compact row */}
+                  <div className="flex items-center justify-center gap-2 mb-4">
+                    {selectedRecipient.avatarUrl ? (
+                      <img
+                        src={selectedRecipient.avatarUrl}
+                        alt={selectedRecipient.displayName}
+                        className="w-[34px] h-[34px] rounded-full object-cover bg-[#e5e7eb]"
+                      />
+                    ) : (
+                      <div
+                        style={{ backgroundColor: selectedRecipient.avatarColor || '#e5e7eb' }}
+                        className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[14px] font-extrabold text-[#202225]"
+                      >
+                        {selectedRecipient.displayName[0]}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1">
+                      <span className="text-[15px] font-bold">
+                        {selectedRecipient.displayName}
+                      </span>
+                      {selectedRecipient.hasVerifiedBadge && (
+                        <VerifiedBadgeIcon className="w-[15px] h-[15px]" />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Amount: Heading */}
+                  <div className="w-full text-left mb-2">
+                    <span className="text-[15px] font-bold">Amount:</span>
+                  </div>
+
+                  {/* Custom Amount Input with Pen Outline Icon */}
+                  <div
+                    onClick={() => plsAmountInputRef.current?.focus()}
+                    className={`w-full h-[52px] rounded-[12px] border px-4 flex items-center justify-between gap-2.5 cursor-text transition-colors ${
+                      isDark
+                        ? 'bg-[#11141B] border-[#2D3548] focus-within:border-[#3B68FF]'
+                        : 'bg-[#f7f8fa] border-[#dcdde3] focus-within:border-[#2558FF]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                      <RobuxCoinIcon
+                        className={`w-[22px] h-[22px] shrink-0 ${
+                          isDark ? 'brightness-0 invert' : ''
+                        }`}
+                      />
+                      <input
+                        ref={plsAmountInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Gift amount"
+                        value={amountStr === '0' ? '' : amountStr}
+                        placeholder="Enter amount"
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^\d]/g, '');
+                          const normalized = digits.replace(/^0+(?=\d)/, '') || '0';
+                          setAmountStr(normalized);
+                        }}
+                        className={`w-full bg-transparent font-['Montserrat',sans-serif] text-[22px] font-bold tabular-nums focus:outline-none ${
+                          isDark
+                            ? 'text-white placeholder:text-[#6B7280] placeholder:text-[15px] placeholder:font-medium'
+                            : 'text-[#111213] placeholder:text-[#9CA3AF] placeholder:text-[15px] placeholder:font-medium'
+                        }`}
+                      />
+                    </div>
+                    <Pencil
+                      className={`w-[18px] h-[18px] shrink-0 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                      strokeWidth={1.75}
+                    />
+                  </div>
+
+                  {/* 500 / 2,500 / 5,450 Quick Amount Buttons */}
+                  <div className="mt-4 w-full grid grid-cols-3 gap-2.5">
+                    {PLS_DONATE_PRESETS.map((preset) => {
+                      const active = parsedAmount === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setAmountStr(String(preset))}
+                          className={`h-[42px] px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 font-['Montserrat',sans-serif] text-[14px] font-bold tabular-nums transition-colors cursor-pointer border ${
+                            active
+                              ? 'border-[#2558FF] bg-[#2558FF]/12 text-[#2558FF]'
+                              : isDark
+                                ? 'border-[#2A3142] bg-[#262C3A] hover:bg-[#323A4D] text-white'
+                                : 'border-[#e0e2e8] bg-[#eef0f4] hover:bg-[#e1e4eb] text-[#202225]'
+                          }`}
+                        >
+                          <RobuxCoinIcon
+                            className={`w-[16px] h-[16px] ${
+                              active
+                                ? ''
+                                : isDark
+                                  ? 'brightness-0 invert'
+                                  : ''
+                            }`}
+                          />
+                          <span>{preset.toLocaleString()}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Next Button */}
+                  <button
+                    type="button"
+                    disabled={!canProceedFromAmount}
+                    onClick={() => setStep('pls-donate-confirm')}
+                    className={`mt-5 w-full h-[46px] rounded-[11px] text-[15px] font-bold transition-colors ${
+                      canProceedFromAmount
+                        ? 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white cursor-pointer'
+                        : 'bg-[#9CB2FF] text-white cursor-not-allowed'
+                    }`}
+                  >
+                    Next
+                  </button>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 4: Confirmation Prompt */}
+              {step === 'pls-donate-confirm' && (
+                <motion.div
+                  key="step-pls-confirm"
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-6 py-6 flex flex-col items-center text-center relative"
+                >
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close"
+                    className={`absolute top-3.5 right-3.5 w-[30px] h-[30px] rounded-[8px] flex items-center justify-center transition-colors cursor-pointer ${
+                      isDark
+                        ? 'hover:bg-[#222836] text-[#9CA3AF] hover:text-white'
+                        : 'hover:bg-[#f2f3f5] text-[#4B5563] hover:text-[#202225]'
+                    }`}
+                  >
+                    <X className="w-[17px] h-[17px]" strokeWidth={2} />
+                  </button>
+
+                  <h3 className="text-[17px] font-bold leading-snug mt-2 mb-3 max-w-[290px]">
+                    Are you sure you want to gift this amount
+                  </h3>
+
+                  <div
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[10px] mb-5 font-['Montserrat',sans-serif] text-[15px] font-bold tabular-nums ${
+                      isDark ? 'bg-[#11141B] text-white' : 'bg-[#f3f4f6] text-[#111213]'
+                    }`}
+                  >
+                    <RobuxCoinIcon
+                      className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
+                    />
+                    <span>{parsedAmount.toLocaleString()}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setStep('pls-donate-buy-item')}
+                    className="w-full h-[44px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                  >
+                    Comfirm
+                  </button>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 5: Dark Roblox "Buy item" Modal */}
+              {step === 'pls-donate-buy-item' && (
+                <motion.div
+                  key="step-pls-buy-item"
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-5 pt-4 pb-5 text-white"
+                >
+                  {/* Top Bar */}
+                  <div className="flex items-center justify-between gap-3 mb-5">
+                    <h3 className="text-[17.5px] font-bold tracking-[-0.015em] text-white">
+                      Buy item
+                    </h3>
+
+                    <div className="flex items-center gap-3">
+                      <div className="inline-flex items-center gap-1.5">
+                        <RobuxCoinIcon className="w-[16px] h-[16px] brightness-0 invert" />
+                        <span className="font-['Montserrat',sans-serif] text-[14px] font-semibold tabular-nums text-[#E5E7EB]">
+                          {formatRobuxDisplay(robuxBalance, compactBalance)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close Buy item"
+                        className="w-[28px] h-[28px] rounded-[6px] flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Item Row */}
+                  <div className="flex items-center gap-3.5 mb-6">
+                    {plsDonateItemImageUrl ? (
+                      <img
+                        src={plsDonateItemImageUrl}
+                        alt={plsDonateItemName}
+                        className="w-[48px] h-[48px] rounded-[8px] object-cover shrink-0 bg-[#12161E]"
+                        draggable={false}
+                      />
+                    ) : (
+                      <BlueExplosionIcon className="w-[48px] h-[48px]" />
+                    )}
+
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold text-white leading-tight truncate">
+                        {plsDonateItemName || 'Permanent Control - Gift'}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <RobuxCoinIcon className="w-[14px] h-[14px] brightness-0 invert" />
+                        <span className="font-['Montserrat',sans-serif] text-[13.5px] font-semibold tabular-nums text-[#D1D5DB]">
+                          {(Number.isFinite(buyItemDisplayPrice) ? buyItemDisplayPrice : 4000).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Animated Left-to-Right Buy Button */}
+                  <button
+                    type="button"
+                    disabled={!plsBuyReady || plsBuyClicked}
+                    onClick={handleClickPlsDonateBuy}
+                    className={`relative w-full h-[44px] rounded-[10px] overflow-hidden text-white text-[15px] font-bold select-none transition-colors ${
+                      plsBuyClicked
+                        ? 'bg-[#1D2D66] cursor-wait'
+                        : plsBuyReady
+                          ? 'bg-[#253775] cursor-pointer'
+                          : 'bg-[#253775] cursor-default'
+                    }`}
+                  >
+                    <motion.span
+                      aria-hidden="true"
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: plsBuyClicked ? 0 : 1 }}
+                      transition={
+                        plsBuyClicked
+                          ? { duration: 0.12, ease: 'easeOut' }
+                          : { duration: 1.35, ease: [0.22, 1, 0.36, 1] }
+                      }
+                      style={{ transformOrigin: 'left' }}
+                      className="absolute inset-0 bg-[#3B66FF]"
+                    />
+                    <span className="relative z-10">Buy</span>
+                  </button>
+                </motion.div>
+              )}
+
+              {/* PLS DONATE STEP 6: Dark Roblox "Purchase completed" Modal */}
+              {step === 'pls-donate-purchased' && (
+                <motion.div
+                  key="step-pls-purchased"
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.16 }}
+                  className="px-5 pt-4 pb-5 text-white"
+                >
+                  <div className="flex items-center justify-between gap-3 mb-5">
+                    <h3 className="text-[17.5px] font-bold tracking-[-0.015em] text-white">
+                      Purchase completed
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleRequestClose}
+                      aria-label="Close Purchase completed"
+                      className="w-[28px] h-[28px] rounded-[6px] flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col items-center text-center pt-1 pb-2">
+                    <div className="w-[58px] h-[58px] rounded-full border-[2px] border-[#9CA3AF] flex items-center justify-center mb-4">
+                      <Check className="w-[26px] h-[26px] text-[#9CA3AF]" strokeWidth={1.85} />
+                    </div>
+
+                    <p className="text-[13.5px] text-[#D1D5DB] mb-6 leading-snug">
+                      You have successfully bought {plsDonateItemName || 'Permanent Control - Gift'}.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleRequestClose}
+                      className="w-full h-[44px] rounded-[10px] bg-[#3B66FF] hover:bg-[#2E57E8] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                    >
+                      OK
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

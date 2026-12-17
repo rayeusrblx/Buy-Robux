@@ -140,3 +140,44 @@ export function VerifiedBadgeIcon({ className = 'w-[18px] h-[18px]' }: { classNa
     />
   );
 }
+
+export function BlueExplosionIcon({ className = 'w-[48px] h-[48px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={`${className} rounded-[8px] shrink-0 select-none overflow-hidden`}
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id="ctrlDome" cx="50%" cy="62%" r="55%">
+          <stop offset="0%" stopColor="#E0F7FF" />
+          <stop offset="35%" stopColor="#38BDF8" />
+          <stop offset="72%" stopColor="#0284C7" />
+          <stop offset="100%" stopColor="#0C192C" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="ctrlBg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0A1322" />
+          <stop offset="100%" stopColor="#142338" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="10" fill="url(#ctrlBg)" />
+      <circle cx="32" cy="36" r="24" fill="url(#ctrlDome)" />
+      {/* Energy dome rays & sparkles */}
+      <path d="M16 39 C16 24, 48 24, 48 39 Z" fill="#38BDF8" fillOpacity="0.55" />
+      <path d="M21 40 C21 28, 43 28, 43 40 Z" fill="#BAE6FD" fillOpacity="0.85" />
+      <path d="M12 18 L17 23 M52 18 L47 23 M32 10 L32 17 M10 29 L16 31 M54 29 L48 31" stroke="#7DD3FC" strokeWidth="1.6" strokeLinecap="round" opacity="0.8" />
+      <circle cx="19" cy="14" r="1.4" fill="#E0F2FE" />
+      <circle cx="46" cy="13" r="1.6" fill="#BAE6FD" />
+      <circle cx="53" cy="24" r="1.2" fill="#7DD3FC" />
+      {/* White smoke clouds along the base */}
+      <circle cx="14" cy="45" r="7" fill="#E2E8F0" />
+      <circle cx="22" cy="43" r="7.5" fill="#F8FAFC" />
+      <circle cx="32" cy="45" r="8" fill="#FFFFFF" />
+      <circle cx="42" cy="43" r="7.5" fill="#F8FAFC" />
+      <circle cx="50" cy="45" r="7" fill="#E2E8F0" />
+      <rect x="6" y="45" width="52" height="10" rx="5" fill="#F1F5F9" />
+    </svg>
+  );
+}

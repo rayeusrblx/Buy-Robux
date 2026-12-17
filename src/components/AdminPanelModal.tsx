@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   DollarSign,
+  EyeOff,
   Gift,
   GripHorizontal,
   HelpCircle,
@@ -44,6 +45,7 @@ import {
   PAGE_BG_PRESETS,
   PageBgTheme,
   SendProcessingStyle,
+  SendRobuxFlowStyle,
   SidebarProfileStyle,
   UiDesignMode,
 } from '../data/themes';
@@ -123,8 +125,12 @@ export interface AdminPanelModalProps {
   onChangeConfirmationStyle: (style: ConfirmationStyle) => void;
   sendProcessingStyle: SendProcessingStyle;
   onChangeSendProcessingStyle: (style: SendProcessingStyle) => void;
+  sendFlowStyle: SendRobuxFlowStyle;
+  onChangeSendFlowStyle: (style: SendRobuxFlowStyle) => void;
   giftBundleOptionStyle: GiftBundleOptionStyle;
   onChangeGiftBundleOptionStyle: (style: GiftBundleOptionStyle) => void;
+  hiddenGiftEditorEnabled: boolean;
+  onToggleHiddenGiftEditor: (enabled: boolean) => void;
   onPreviewBannerStyle: () => void;
   pageBgTheme: PageBgTheme;
   onChangePageBgTheme: (bg: PageBgTheme) => void;
@@ -333,8 +339,12 @@ export function AdminPanelModal({
   onChangeConfirmationStyle,
   sendProcessingStyle,
   onChangeSendProcessingStyle,
+  sendFlowStyle,
+  onChangeSendFlowStyle,
   giftBundleOptionStyle,
   onChangeGiftBundleOptionStyle,
+  hiddenGiftEditorEnabled,
+  onToggleHiddenGiftEditor,
   onPreviewBannerStyle,
   pageBgTheme,
   onChangePageBgTheme,
@@ -2327,6 +2337,139 @@ export function AdminPanelModal({
                     </button>
                   </div>
                 </div>
+
+                {/* Send Robux Flow (Standard vs PLS Donate) */}
+                <div
+                  className={`pt-4 border-t ${
+                    isDark ? 'border-[#242936]' : 'border-[#eceef2]'
+                  }`}
+                >
+                  <div className="mb-3">
+                    <h4 className="text-[14.5px] font-bold">Send Robux Flow</h4>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Choose whether Send Robux goes straight to the amount entry or uses the PLS Donate Connect &amp; Buy flow.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Flow Option 1: Standard Send */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSendFlowStyle('standard')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        sendFlowStyle === 'standard'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">Standard Send</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              sendFlowStyle === 'standard'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {sendFlowStyle === 'standard' ? 'Selected' : 'Default'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Opens the regular custom amount &amp; quick preset chips immediately after choosing a user.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-3 flex items-center justify-center gap-1.5 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        {['25', '50', '100', '200'].map((amt) => (
+                          <span
+                            key={amt}
+                            className={`px-2 py-1 rounded-[6px] text-[10.5px] font-bold ${
+                              isDark ? 'bg-[#262C3A] text-white' : 'bg-[#e6e7eb] text-[#202225]'
+                            }`}
+                          >
+                            {amt}
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+
+                    {/* Flow Option 2: PLS Donate Connect Flow */}
+                    <button
+                      type="button"
+                      onClick={() => onChangeSendFlowStyle('pls-donate')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        sendFlowStyle === 'pls-donate'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-bold">PLS Donate</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              sendFlowStyle === 'pls-donate'
+                                ? 'bg-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#222836] text-[#9CA3AF]'
+                                  : 'bg-[#eef0f4] text-[#606266]'
+                            }`}
+                          >
+                            {sendFlowStyle === 'pls-donate' ? 'Selected' : 'Multi-Step'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12px] mt-1 ${
+                            isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                          }`}
+                        >
+                          Connect PLS Donate &rarr; 4s Connecting &rarr; Amount (500 / 2,500 / 5,450) &rarr; Buy item popup.
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-[10px] border p-2.5 flex items-center gap-3 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142]'
+                            : 'bg-[#fafafb] border-[#e6e7ec]'
+                        }`}
+                      >
+                        <img
+                          src="/assets/aistudio/IMG_20261217_174801_0de9bcd1.jpg"
+                          alt=""
+                          className="w-[34px] h-[34px] rounded-[7px] object-cover shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11.5px] font-bold truncate">Connect PLS Donate</div>
+                          <div className="mt-1 h-[18px] rounded-[5px] bg-[#2558FF] text-white text-[10px] font-bold flex items-center justify-center w-[72px]">
+                            Connect
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -3238,6 +3381,61 @@ export function AdminPanelModal({
                           );
                         }}
                         label="Toggle gifting on Korblox and Headless"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hidden Bottom-Right Buy Item Editor Toggle */}
+                <div
+                  className={`pt-4 border-t ${
+                    isDark ? 'border-[#262B38]' : 'border-[#e6e7ec]'
+                  }`}
+                >
+                  <div
+                    className={`rounded-[14px] border p-4 flex items-center justify-between gap-4 ${
+                      isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <EyeOff className="w-4 h-4 text-[#2558FF]" />
+                        <h4 className="text-[14.5px] font-bold">
+                          Bottom-Right Item Customizer
+                        </h4>
+                      </div>
+                      <p
+                        className={`text-[12px] mt-0.5 ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Adds a completely invisible tap zone at the bottom-right corner to edit the PLS Donate Buy item image, title, and price.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          hiddenGiftEditorEnabled
+                            ? 'bg-[#EEF2FF] text-[#2558FF]'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {hiddenGiftEditorEnabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                      <ToggleSwitch
+                        checked={hiddenGiftEditorEnabled}
+                        onChange={(next) => {
+                          onToggleHiddenGiftEditor(next);
+                          onShowToast(
+                            next
+                              ? 'Bottom-right item customizer enabled.'
+                              : 'Bottom-right item customizer disabled.'
+                          );
+                        }}
+                        label="Toggle bottom-right item customizer"
                       />
                     </div>
                   </div>

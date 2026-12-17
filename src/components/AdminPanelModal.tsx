@@ -78,6 +78,8 @@ export interface AdminFriend {
   username: string;
   avatarColor: string;
   avatarUrl?: string;
+  hasVerifiedBadge?: boolean;
+  hasRobloxPlus?: boolean;
 }
 
 export interface AutoGiftQueueItem {
@@ -116,6 +118,7 @@ export interface AdminPanelModalProps {
   onSelectPlanId: (planId: string | null) => void;
   onAddFriend: (usernameOrId: string) => Promise<void> | void;
   onRemoveFriend: (id: string) => void;
+  onToggleFriendPlus?: (id: string) => void;
   onImportFriends: () => void;
   onSaveFriendsList: () => void;
   onClearFriends: () => void;
@@ -330,6 +333,7 @@ export function AdminPanelModal({
   onSelectPlanId,
   onAddFriend,
   onRemoveFriend,
+  onToggleFriendPlus,
   onImportFriends,
   onSaveFriendsList,
   onClearFriends,
@@ -1431,8 +1435,20 @@ export function AdminPanelModal({
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="text-[13.5px] font-bold truncate">
-                              {friend.displayName}
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="text-[13.5px] font-bold truncate">
+                                {friend.displayName}
+                              </span>
+                              {friend.hasVerifiedBadge && (
+                                <VerifiedBadgeIcon className="w-[14px] h-[14px]" />
+                              )}
+                              {friend.hasRobloxPlus && (
+                                <RobloxPlusHexIcon
+                                  className={`w-[14px] h-[14px] ${
+                                    isDark ? 'brightness-0 invert' : ''
+                                  }`}
+                                />
+                              )}
                             </div>
                             <div
                               className={`text-[12px] truncate ${
@@ -1445,6 +1461,26 @@ export function AdminPanelModal({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {onToggleFriendPlus && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFriendPlus(friend.id)}
+                              title={
+                                friend.hasRobloxPlus
+                                  ? 'Remove Roblox Plus badge'
+                                  : 'Grant Roblox Plus badge'
+                              }
+                              className={`px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                friend.hasRobloxPlus
+                                  ? 'bg-[#2558FF] text-white'
+                                  : isDark
+                                    ? 'bg-[#1A202D] hover:bg-[#232B3C] text-[#9CA3AF]'
+                                    : 'bg-[#f4f5f7] hover:bg-[#e7e9ef] text-[#606266]'
+                              }`}
+                            >
+                              <span>Plus</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onSendRobuxToFriend(friend)}

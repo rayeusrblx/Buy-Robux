@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Check, Gift, Plus, Search, X } from 'lucide-react';
 import { AdminFriend, formatRobuxDisplay } from './AdminPanelModal';
 import { HEADLESS_HORSEMAN, KORBLOX_DEATHSPEAKER, MarketplaceItem } from './MarketplaceView';
-import { RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
 import { GiftBundleOptionStyle } from '../data/themes';
 
 interface GiftRecipient {
@@ -197,7 +197,7 @@ export function GiftItemModal({
       username: friend.username,
       avatarUrl: friend.avatarUrl,
       avatarColor: friend.avatarColor,
-      hasVerifiedBadge: false,
+      hasVerifiedBadge: Boolean(friend.hasVerifiedBadge),
     });
     setStep('confirm-gift');
   };
@@ -621,8 +621,20 @@ export function GiftItemModal({
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <div className="text-[15px] font-bold truncate">
-                                  {friend.displayName}
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span className="text-[15px] font-bold truncate">
+                                    {friend.displayName}
+                                  </span>
+                                  {friend.hasVerifiedBadge && (
+                                    <VerifiedBadgeIcon className="w-[16px] h-[16px]" />
+                                  )}
+                                  {friend.hasRobloxPlus && (
+                                    <RobloxPlusHexIcon
+                                      className={`w-[16px] h-[16px] ${
+                                        isDark ? 'brightness-0 invert' : ''
+                                      }`}
+                                    />
+                                  )}
                                 </div>
                                 <div
                                   className={`text-[13px] truncate ${

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X } from 'lucide-react';
+import { ChevronUp, X } from 'lucide-react';
 import { DevicePreviewMode, SidebarProfileStyle, UiDesignMode } from '../data/themes';
 import { RobloxPlusHexIcon, UserAvatar, VerifiedBadgeIcon } from './RobloxIcons';
 
@@ -32,6 +32,7 @@ interface LeftSidebarProps {
   colorTheme: 'light' | 'dark';
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
+  onOpenSwitchAccounts?: () => void;
   deviceMode?: DevicePreviewMode;
   uiDesignMode?: UiDesignMode;
 }
@@ -65,6 +66,7 @@ export function LeftSidebar({
   colorTheme,
   mobileOpen = false,
   onCloseMobile,
+  onOpenSwitchAccounts,
   deviceMode = 'pc',
   uiDesignMode = 'normal',
 }: LeftSidebarProps) {
@@ -92,46 +94,60 @@ export function LeftSidebar({
 
       {/* User row */}
       {sidebarProfileStyle === 'detailed' ? (
-        <button
-          type="button"
-          onClick={() => {
-            onSelectNav('profile');
-            if (isMobileDrawer) onCloseMobile?.();
-          }}
-          className={`w-full flex items-center gap-3 px-2.5 py-2 mb-[8px] rounded-[10px] transition-colors cursor-pointer text-left ${
-            isDark ? 'hover:bg-[#1B202C]' : 'hover:bg-[var(--rblx-hover-bg)]'
-          }`}
-        >
-          <UserAvatar size={44} src={avatarUrl} alt={displayName} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1 min-w-0">
-              <span
-                className={`text-[15px] font-bold leading-tight truncate ${
-                  isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+        <div className="w-full flex items-center gap-1.5 mb-[8px]">
+          <button
+            type="button"
+            onClick={() => {
+              onSelectNav('profile');
+              if (isMobileDrawer) onCloseMobile?.();
+            }}
+            className={`flex-1 min-w-0 flex items-center gap-3 px-2.5 py-2 rounded-[10px] transition-colors cursor-pointer text-left ${
+              isDark ? 'hover:bg-[#1B202C]' : 'hover:bg-[var(--rblx-hover-bg)]'
+            }`}
+          >
+            <UserAvatar size={44} src={avatarUrl} alt={displayName} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0">
+                <span
+                  className={`text-[15px] font-bold leading-tight truncate ${
+                    isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                  }`}
+                >
+                  {displayName}
+                </span>
+                {(verifiedBadge || robloxPlusBadge) && (
+                  <span className="inline-flex items-center gap-[2px] shrink-0">
+                    {verifiedBadge && <VerifiedBadgeIcon className="w-[17px] h-[17px]" />}
+                    {robloxPlusBadge && (
+                      <RobloxPlusHexIcon
+                        className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
+                      />
+                    )}
+                  </span>
+                )}
+              </div>
+              <div
+                className={`text-[13px] leading-tight truncate mt-0.5 ${
+                  isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                 }`}
               >
-                {displayName}
-              </span>
-              {(verifiedBadge || robloxPlusBadge) && (
-                <span className="inline-flex items-center gap-[2px] shrink-0">
-                  {verifiedBadge && <VerifiedBadgeIcon className="w-[17px] h-[17px]" />}
-                  {robloxPlusBadge && (
-                    <RobloxPlusHexIcon
-                      className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
-                    />
-                  )}
-                </span>
-              )}
+                @{username}
+              </div>
             </div>
-            <div
-              className={`text-[13px] leading-tight truncate mt-0.5 ${
-                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
-              }`}
-            >
-              @{username}
-            </div>
-          </div>
-        </button>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenSwitchAccounts?.();
+              if (isMobileDrawer) onCloseMobile?.();
+            }}
+            aria-label="Switch Accounts"
+            className="w-[28px] h-[28px] rounded-full bg-black/35 hover:bg-black/50 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <ChevronUp className="w-[16px] h-[16px]" strokeWidth={2.5} />
+          </button>
+        </div>
       ) : (
         <button
           type="button"

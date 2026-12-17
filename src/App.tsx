@@ -31,6 +31,8 @@ import { RobuxPackagesAndFaq, RobloxFooter } from './components/RobuxPackagesAnd
 import { OnboardingTour, TourStep } from './components/OnboardingTour';
 import { AccessKeyItem, KeyAccessGate } from './components/KeyAccessGate';
 import { FakeDeleteScreen } from './components/FakeDeleteScreen';
+import { LoggedInRobloxUser, RobloxLoginScreen } from './components/RobloxLoginScreen';
+import { SavedRobloxAccount, SwitchAccountsModal } from './components/SwitchAccountsModal';
 import {
   claimCloudAdminPasscode,
   createAccessKeyInCloud,
@@ -86,12 +88,16 @@ const INITIAL_ADMIN_FRIENDS: AdminFriend[] = [
     displayName: 'Stickmasterluke',
     username: 'Stickmasterluke',
     avatarColor: '#DCE8DF',
+    hasVerifiedBadge: false,
+    hasRobloxPlus: false,
   },
   {
     id: 'f-flamingo',
     displayName: 'Flamingo',
     username: 'mrflimflam',
     avatarColor: '#FDE8D8',
+    hasVerifiedBadge: true,
+    hasRobloxPlus: false,
   },
 ];
 
@@ -179,6 +185,21 @@ export default function App() {
   const unlockIntroVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const prevWebsiteUnlockedRef = React.useRef<boolean>(false);
 
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [loginAudioLocked, setLoginAudioLocked] = useState<boolean>(false);
+  const [switchAccountsOpen, setSwitchAccountsOpen] = useState<boolean>(false);
+  const [savedAccounts, setSavedAccounts] = useState<SavedRobloxAccount[]>([
+    {
+      id: 'acc-primary',
+      displayName: 'flanguh',
+      username: 'rayeusrblx',
+      avatarUrl: '/assets/ui/flanguh-pfp.png',
+      hasVerifiedBadge: true,
+      hasRobloxPlus: true,
+    },
+  ]);
+  const [activeAccountId, setActiveAccountId] = useState<string>('acc-primary');
+
   // Website Access Key Gate state (synced globally via Firebase Firestore)
   const [accessKeys, setAccessKeys] = useState<AccessKeyItem[]>([]);
   const [unlockedAccessKey, setUnlockedAccessKey] = useState<AccessKeyItem | null>(null);
@@ -226,14 +247,37 @@ export default function App() {
     };
   }, []);
 
+  const playLoginIntroAudio = React.useCallback(() => {
+    const video = unlockIntroVideoRef.current;
+    if (!video) {
+      setLoginAudioLocked(false);
+      return;
+    }
+    if (!video.paused && !video.ended) {
+      return;
+    }
+    try {
+      video.muted = false;
+      video.volume = 1;
+      video.currentTime = 0;
+    } catch {
+      // Ignore seek errors before metadata loads
+    }
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Keep lock active until tap triggers audio and it finishes playing
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const wasUnlocked = prevWebsiteUnlockedRef.current;
     prevWebsiteUnlockedRef.current = isWebsiteUnlocked;
     const video = unlockIntroVideoRef.current;
-    if (!video) return;
 
     if (!isWebsiteUnlocked) {
-      if (wasUnlocked) {
+      if (wasUnlocked && video) {
         video.pause();
         try {
           video.currentTime = 0;
@@ -241,56 +285,49 @@ export default function App() {
           // Ignore seek errors before metadata loads
         }
       }
+      setLoginAudioLocked(false);
+      setIsLoggedIn(false);
       return;
     }
 
-    if (wasUnlocked) return;
+    if (wasUnlocked || isLoggedIn) return;
 
+    setLoginAudioLocked(true);
+    playLoginIntroAudio();
+  }, [isWebsiteUnlocked, isLoggedIn, playLoginIntroAudio]);
+
+  // Hydrate preset friends with live Roblox profile data (real avatar & hasVerifiedBadge)
+  useEffect(() => {
     let cancelled = false;
-    let removeRetryListeners: (() => void) | null = null;
-
-    const attemptPlay = () => {
+    void Promise.all(
+      INITIAL_ADMIN_FRIENDS.map(async (f) => {
+        try {
+          const data = await lookupRobloxUser(f.username);
+          return data ? { id: f.id, data } : null;
+        } catch {
+          return null;
+        }
+      })
+    ).then((results) => {
       if (cancelled) return;
-      try {
-        video.muted = false;
-        video.volume = 1;
-        video.currentTime = 0;
-      } catch {
-        // Ignore seek errors before metadata loads
-      }
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          if (cancelled || removeRetryListeners) return;
-          const retryOnGesture = () => {
-            if (cancelled) return;
-            try {
-              video.muted = false;
-              video.volume = 1;
-              video.currentTime = 0;
-            } catch {
-              // Ignore seek errors
-            }
-            void video.play().catch(() => {});
-            removeRetryListeners?.();
-            removeRetryListeners = null;
+      setAdminFriends((prev) =>
+        prev.map((friend) => {
+          const found = results.find((r) => r && r.id === friend.id);
+          if (!found) return friend;
+          return {
+            ...friend,
+            displayName: found.data.displayName,
+            username: found.data.username,
+            avatarUrl: found.data.avatarUrl ?? friend.avatarUrl,
+            hasVerifiedBadge: found.data.hasVerifiedBadge,
           };
-          window.addEventListener('pointerdown', retryOnGesture, { once: true });
-          window.addEventListener('keydown', retryOnGesture, { once: true });
-          removeRetryListeners = () => {
-            window.removeEventListener('pointerdown', retryOnGesture);
-            window.removeEventListener('keydown', retryOnGesture);
-          };
-        });
-      }
-    };
-
-    attemptPlay();
+        })
+      );
+    });
     return () => {
       cancelled = true;
-      removeRetryListeners?.();
     };
-  }, [isWebsiteUnlocked]);
+  }, []);
 
   const triggerMarketplacePurchasedBanner = () => {
     setMarketplacePurchasedVisible(true);
@@ -519,33 +556,6 @@ export default function App() {
     }
   };
 
-  // Hydrate initial friends' real Roblox headshots silently
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all(
-      INITIAL_ADMIN_FRIENDS.map(async (f) => {
-        try {
-          const data = await lookupRobloxUser(f.username);
-          return data?.avatarUrl ? { username: f.username, avatarUrl: data.avatarUrl } : null;
-        } catch {
-          return null;
-        }
-      })
-    ).then((results) => {
-      if (cancelled) return;
-      setAdminFriends((prev) =>
-        prev.map((friend) => {
-          const match = results.find(
-            (r) => r && r.username.toLowerCase() === friend.username.toLowerCase()
-          );
-          return match ? { ...friend, avatarUrl: match.avatarUrl } : friend;
-        })
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const showToast = (_msg: string) => {
     // Unsolicited status toast banners removed per user request
@@ -820,6 +830,9 @@ export default function App() {
           username: data.username,
           avatarColor: AVATAR_COLORS[adminFriends.length % AVATAR_COLORS.length],
           avatarUrl: data.avatarUrl ?? undefined,
+          hasVerifiedBadge: data.hasVerifiedBadge,
+          hasRobloxPlus:
+            data.username.toLowerCase() === username.toLowerCase() ? robloxPlusBadge : false,
         };
         setAdminFriends((prev) => [...prev, resolvedFriend]);
         showToast(`Added ${data.displayName} (@${data.username}) to Friends.`);
@@ -836,6 +849,8 @@ export default function App() {
       displayName: resolvedName,
       username: clean,
       avatarColor: AVATAR_COLORS[adminFriends.length % AVATAR_COLORS.length],
+      hasVerifiedBadge: false,
+      hasRobloxPlus: false,
     };
     setAdminFriends((prev) => [...prev, fallbackFriend]);
     showToast(`Added ${resolvedName} (@${clean}) to Friends.`);
@@ -843,8 +858,8 @@ export default function App() {
 
   const handleImportFriends = async () => {
     const presets: AdminFriend[] = [
-      { id: 'f-builderman', displayName: 'Builderman', username: 'builderman', avatarColor: '#E0E7FF' },
-      { id: 'f-shedletsky', displayName: 'Shedletsky', username: 'Shedletsky', avatarColor: '#FEF3C7' },
+      { id: 'f-builderman', displayName: 'Builderman', username: 'builderman', avatarColor: '#E0E7FF', hasVerifiedBadge: true, hasRobloxPlus: false },
+      { id: 'f-shedletsky', displayName: 'Shedletsky', username: 'Shedletsky', avatarColor: '#FEF3C7', hasVerifiedBadge: true, hasRobloxPlus: false },
     ];
     const resolved = await Promise.all(
       presets.map(async (p) => {
@@ -856,6 +871,8 @@ export default function App() {
                 displayName: data.displayName,
                 username: data.username,
                 avatarUrl: data.avatarUrl ?? undefined,
+                hasVerifiedBadge: data.hasVerifiedBadge,
+                hasRobloxPlus: false,
               }
             : p;
         } catch {
@@ -895,12 +912,14 @@ export default function App() {
         isDark ? 'bg-[#0E1117] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
       }`}
     >
-      {/* Hidden Corner Video (Audio Plays Once After Key Access Unlock) */}
+      {/* Hidden Corner Video (Audio Plays Once on Login Page After Key Access Unlock) */}
       <video
         ref={unlockIntroVideoRef}
         src="/assets/aistudio/lv_0_20261214183511_580d6f19.mp4"
         preload="auto"
         playsInline
+        onEnded={() => setLoginAudioLocked(false)}
+        onError={() => setLoginAudioLocked(false)}
         aria-hidden="true"
         tabIndex={-1}
         className="fixed bottom-0 right-0 w-px h-px opacity-0 pointer-events-none select-none overflow-hidden"
@@ -923,10 +942,43 @@ export default function App() {
         onDeleteKey={handleDeleteKey}
       />
 
+      {/* Full-Screen Roblox Login Page After Key Gate, Before Tutorial */}
+      {isWebsiteUnlocked && !isLoggedIn && (
+        <RobloxLoginScreen
+          audioLocked={loginAudioLocked}
+          onUnlockAudioAttempt={playLoginIntroAudio}
+          onLoginSuccess={(user: LoggedInRobloxUser) => {
+            const nextAvatar = user.avatarUrl || '/assets/ui/flanguh-pfp.png';
+            setDisplayName(user.displayName);
+            setUsername(user.username);
+            setVerifiedBadge(user.hasVerifiedBadge);
+            setAvatarUrl(nextAvatar);
+            setSavedAccounts([
+              {
+                id: 'acc-primary',
+                displayName: user.displayName,
+                username: user.username,
+                avatarUrl: nextAvatar,
+                hasVerifiedBadge: user.hasVerifiedBadge,
+                hasRobloxPlus: robloxPlusBadge,
+              },
+            ]);
+            setActiveAccountId('acc-primary');
+            setSidebarProfileStyle('detailed');
+            setPeopleSearchQuery(null);
+            setTransactionsViewOpen(false);
+            setActiveTopTab('Robux');
+            setActiveSidebarNav('roblox-plus');
+            setLoginAudioLocked(false);
+            setIsLoggedIn(true);
+          }}
+        />
+      )}
+
       <div
-        aria-hidden={!isWebsiteUnlocked}
+        aria-hidden={!isWebsiteUnlocked || !isLoggedIn}
         className={`flex flex-col flex-1 min-h-0 transition-all duration-200 ${
-          !isWebsiteUnlocked ? 'pointer-events-none select-none blur-[4px]' : ''
+          !isWebsiteUnlocked || !isLoggedIn ? 'pointer-events-none select-none blur-[4px]' : ''
         }`}
       >
       {activeTopTab === 'Create' ? (
@@ -1088,6 +1140,7 @@ export default function App() {
           colorTheme={colorTheme}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
+          onOpenSwitchAccounts={() => setSwitchAccountsOpen(true)}
           deviceMode={deviceMode}
           uiDesignMode={uiDesignMode}
         />
@@ -1313,6 +1366,8 @@ export default function App() {
                       avatarColor:
                         AVATAR_COLORS[(adminFriends.length + prev.length) % AVATAR_COLORS.length],
                       avatarUrl: person.avatarUrl ?? undefined,
+                      hasVerifiedBadge: person.hasVerifiedBadge,
+                      hasRobloxPlus: false,
                     },
                   ];
                 });
@@ -1760,6 +1815,11 @@ export default function App() {
           setAdminFriends((prev) => prev.filter((f) => f.id !== id));
           showToast('Removed friend from recipients list.');
         }}
+        onToggleFriendPlus={(id) => {
+          setAdminFriends((prev) =>
+            prev.map((f) => (f.id === id ? { ...f, hasRobloxPlus: !f.hasRobloxPlus } : f))
+          );
+        }}
         onImportFriends={() => {
           void handleImportFriends();
         }}
@@ -1848,8 +1908,91 @@ export default function App() {
         onShowToast={showToast}
       />
 
+      <SwitchAccountsModal
+        open={switchAccountsOpen}
+        accounts={savedAccounts.map((acc) =>
+          acc.id === activeAccountId
+            ? {
+                ...acc,
+                displayName,
+                username,
+                avatarUrl,
+                hasVerifiedBadge: verifiedBadge,
+                hasRobloxPlus: robloxPlusBadge,
+              }
+            : acc
+        )}
+        activeAccountId={activeAccountId}
+        onClose={() => setSwitchAccountsOpen(false)}
+        onSelectAccount={(targetId) => {
+          const syncedList = savedAccounts.map((acc) =>
+            acc.id === activeAccountId
+              ? {
+                  ...acc,
+                  displayName,
+                  username,
+                  avatarUrl,
+                  hasVerifiedBadge: verifiedBadge,
+                  hasRobloxPlus: robloxPlusBadge,
+                }
+              : acc
+          );
+          const nextAcc = syncedList.find((acc) => acc.id === targetId);
+          if (!nextAcc) return;
+          setSavedAccounts(syncedList);
+          setActiveAccountId(nextAcc.id);
+          setDisplayName(nextAcc.displayName);
+          setUsername(nextAcc.username);
+          setAvatarUrl(nextAcc.avatarUrl);
+          setVerifiedBadge(nextAcc.hasVerifiedBadge);
+          setRobloxPlusBadge(nextAcc.hasRobloxPlus);
+        }}
+        onAddAccount={async (query) => {
+          try {
+            const data = await lookupRobloxUser(query);
+            if (!data) {
+              return { ok: false, error: 'Roblox account not found.' };
+            }
+            const cleanLower = data.username.toLowerCase();
+            const currentSynced = savedAccounts.map((acc) =>
+              acc.id === activeAccountId
+                ? {
+                    ...acc,
+                    displayName,
+                    username,
+                    avatarUrl,
+                    hasVerifiedBadge: verifiedBadge,
+                    hasRobloxPlus: robloxPlusBadge,
+                  }
+                : acc
+            );
+            if (currentSynced.some((acc) => acc.username.toLowerCase() === cleanLower)) {
+              return { ok: false, error: `@${data.username} is already in Switch Accounts.` };
+            }
+            const matchingFriend = adminFriends.find(
+              (f) => f.username.toLowerCase() === cleanLower
+            );
+            const newAccount: SavedRobloxAccount = {
+              id: `acc-${data.id}-${Date.now()}`,
+              displayName: data.displayName,
+              username: data.username,
+              avatarUrl: data.avatarUrl || '/assets/ui/flanguh-pfp.png',
+              hasVerifiedBadge: data.hasVerifiedBadge,
+              hasRobloxPlus: Boolean(matchingFriend?.hasRobloxPlus),
+            };
+            setSavedAccounts([...currentSynced, newAccount]);
+            return { ok: true };
+          } catch (err) {
+            return {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Roblox account not found.',
+            };
+          }
+        }}
+      />
+
       <OnboardingTour
-        step={isWebsiteUnlocked ? tourStep : null}
+        step={isWebsiteUnlocked && isLoggedIn ? tourStep : null}
         onNext={() => {
           if (tourStep === 1) {
             setGearMenuOpen(true);

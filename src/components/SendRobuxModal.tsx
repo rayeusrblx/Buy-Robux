@@ -190,8 +190,8 @@ export function SendRobuxModal({
         username: initialRecipient.username,
         avatarUrl: initialRecipient.avatarUrl,
         avatarColor: initialRecipient.avatarColor,
-        hasVerifiedBadge: false,
-        hasRobloxPlus: true,
+        hasVerifiedBadge: Boolean(initialRecipient.hasVerifiedBadge),
+        hasRobloxPlus: Boolean(initialRecipient.hasRobloxPlus),
         createdYear: null,
         friendsCount: null,
       };
@@ -368,8 +368,8 @@ export function SendRobuxModal({
       username: friend.username,
       avatarUrl: friend.avatarUrl,
       avatarColor: friend.avatarColor,
-      hasVerifiedBadge: false,
-      hasRobloxPlus: true,
+      hasVerifiedBadge: Boolean(friend.hasVerifiedBadge),
+      hasRobloxPlus: Boolean(friend.hasRobloxPlus),
       createdYear: null,
       friendsCount: null,
     };
@@ -380,13 +380,16 @@ export function SendRobuxModal({
   };
 
   const handleSelectSearchPerson = (person: SearchApiPerson) => {
+    const matchedFriend = friends.find(
+      (f) => f.username.toLowerCase() === person.username.toLowerCase()
+    );
     const profile: RecipientProfile = {
       id: person.id,
       displayName: person.displayName,
       username: person.username,
       avatarUrl: person.avatarUrl ?? undefined,
       hasVerifiedBadge: person.hasVerifiedBadge,
-      hasRobloxPlus: false,
+      hasRobloxPlus: Boolean(matchedFriend?.hasRobloxPlus),
       createdYear: null,
       friendsCount: null,
     };
@@ -641,13 +644,20 @@ export function SendRobuxModal({
                                   {friend.displayName[0]}
                                 </div>
                               )}
-                              <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex items-center gap-1 min-w-0">
                                 <span className="text-[15px] font-bold truncate">
                                   {friend.displayName}
                                 </span>
-                                <RobloxPlusHexIcon
-                                  className={`w-[16px] h-[16px] ${isDark ? 'brightness-0 invert' : ''}`}
-                                />
+                                {friend.hasVerifiedBadge && (
+                                  <VerifiedBadgeIcon className="w-[16px] h-[16px]" />
+                                )}
+                                {friend.hasRobloxPlus && (
+                                  <RobloxPlusHexIcon
+                                    className={`w-[16px] h-[16px] ${
+                                      isDark ? 'brightness-0 invert' : ''
+                                    }`}
+                                  />
+                                )}
                               </div>
                             </button>
                           ))}
@@ -694,12 +704,23 @@ export function SendRobuxModal({
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1">
                                   <span className="text-[15px] font-bold truncate">
                                     {person.displayName}
                                   </span>
                                   {person.hasVerifiedBadge && (
                                     <VerifiedBadgeIcon className="w-[16px] h-[16px]" />
+                                  )}
+                                  {friends.some(
+                                    (f) =>
+                                      f.username.toLowerCase() === person.username.toLowerCase() &&
+                                      f.hasRobloxPlus
+                                  ) && (
+                                    <RobloxPlusHexIcon
+                                      className={`w-[16px] h-[16px] ${
+                                        isDark ? 'brightness-0 invert' : ''
+                                      }`}
+                                    />
                                   )}
                                 </div>
                                 <div
@@ -744,10 +765,15 @@ export function SendRobuxModal({
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center justify-center gap-1.5">
+                  <div className="mt-3 flex items-center justify-center gap-1">
                     <span className="text-[17px] font-bold">{selectedRecipient.displayName}</span>
                     {selectedRecipient.hasVerifiedBadge && (
                       <VerifiedBadgeIcon className="w-[18px] h-[18px]" />
+                    )}
+                    {selectedRecipient.hasRobloxPlus && (
+                      <RobloxPlusHexIcon
+                        className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
+                      />
                     )}
                   </div>
 
@@ -877,10 +903,15 @@ export function SendRobuxModal({
                       </div>
                     )}
 
-                    <div className="mt-2.5 flex items-center justify-center gap-1.5">
+                    <div className="mt-2.5 flex items-center justify-center gap-1">
                       <span className="text-[16px] font-bold">{selectedRecipient.displayName}</span>
                       {selectedRecipient.hasVerifiedBadge && (
                         <VerifiedBadgeIcon className="w-[17px] h-[17px]" />
+                      )}
+                      {selectedRecipient.hasRobloxPlus && (
+                        <RobloxPlusHexIcon
+                          className={`w-[17px] h-[17px] ${isDark ? 'brightness-0 invert' : ''}`}
+                        />
                       )}
                     </div>
                     <div className={`text-[13px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
@@ -1157,6 +1188,11 @@ export function SendRobuxModal({
                       </span>
                       {selectedRecipient.hasVerifiedBadge && (
                         <VerifiedBadgeIcon className="w-[15px] h-[15px]" />
+                      )}
+                      {selectedRecipient.hasRobloxPlus && (
+                        <RobloxPlusHexIcon
+                          className={`w-[15px] h-[15px] ${isDark ? 'brightness-0 invert' : ''}`}
+                        />
                       )}
                     </div>
                   </div>

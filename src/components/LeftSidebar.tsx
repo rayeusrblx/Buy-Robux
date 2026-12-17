@@ -143,9 +143,9 @@ export function LeftSidebar({
               if (isMobileDrawer) onCloseMobile?.();
             }}
             aria-label="Switch Accounts"
-            className="w-[28px] h-[28px] rounded-full bg-black/35 hover:bg-black/50 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            className="w-[28px] h-[28px] rounded-full bg-black/[0.15] hover:bg-black/[0.25] text-white/95 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
-            <ChevronUp className="w-[16px] h-[16px]" strokeWidth={2.5} />
+            <ChevronUp className="w-[16px] h-[16px] drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]" strokeWidth={2.5} />
           </button>
         </div>
       ) : (

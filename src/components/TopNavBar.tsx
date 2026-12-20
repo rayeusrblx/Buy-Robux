@@ -512,17 +512,20 @@ export function TopNavBar({
         <button
           type="button"
           onClick={() => (onOpenProfile ? onOpenProfile() : onSelectTopTab('Robux'))}
-          className={`${
-            isForceMobile || isForceIpad ? 'hidden' : 'hidden lg:inline-flex'
-          } items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer`}
-          title={displayName}
+          className="inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer shrink-0"
+          title={`View ${displayName}'s profile`}
+          aria-label={`View ${displayName}'s profile`}
         >
-          <UserAvatar size={28} src={avatarUrl} alt={displayName} />
-          <span className="inline-flex items-center gap-1">
+          <UserAvatar size={isForceMobile ? 24 : 28} src={avatarUrl} alt={displayName} />
+          <span
+            className={`${
+              isForceMobile ? 'hidden' : isForceIpad ? 'inline-flex' : 'hidden sm:inline-flex'
+            } items-center gap-1`}
+          >
             <span
               className={`text-[12.5px] font-medium whitespace-nowrap ${
-                isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
-              }`}
+                isForceIpad ? 'max-w-[110px] truncate' : ''
+              } ${isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'}`}
             >
               {displayName}
             </span>

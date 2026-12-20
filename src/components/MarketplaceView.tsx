@@ -293,17 +293,19 @@ export function MarketplaceView({
             }`}
           >
             {showKorblox3DVideo ? (
-              <video
-                src="/assets/aistudio/lv_0_20261220214338_cedf07a5.mp4"
-                autoPlay
-                loop
-                muted
-                playsInline
-                aria-label="Korblox Deathspeaker 3D preview"
-                className={`w-full h-full object-cover object-center scale-[1.03] select-none pointer-events-none ${
-                  tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''
-                }`}
-              />
+              <div className="w-[66%] h-[66%] overflow-hidden flex items-center justify-center">
+                <video
+                  src="/assets/aistudio/lv_0_20261220214338_cedf07a5.mp4"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  aria-label="Korblox Deathspeaker 3D preview"
+                  className={`w-full h-full object-cover object-center scale-[1.04] select-none pointer-events-none ${
+                    tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''
+                  }`}
+                />
+              </div>
             ) : (
               <img
                 src={selectedItem.imageUrl}

@@ -36,10 +36,10 @@ export function ProfilePresenceIcon({
 }) {
   const dim =
     size === 'lg'
-      ? 'w-[28px] h-[28px]'
+      ? 'w-[20px] h-[20px]'
       : size === 'sm'
-        ? 'w-[18px] h-[18px]'
-        : 'w-[22px] h-[22px]';
+        ? 'w-[14px] h-[14px]'
+        : 'w-[16px] h-[16px]';
 
   if (status === 'in-game') {
     return (
@@ -166,20 +166,28 @@ export function ProfileView({
         {/* Top Banner + Overlapping Avatar */}
         <div className="relative">
           <div
-            className={`relative w-full h-[260px] sm:h-[300px] rounded-[14px] overflow-hidden flex items-center justify-center ${
+            className={`relative w-full h-[250px] sm:h-[290px] rounded-[14px] overflow-hidden flex items-center justify-center ${
               isDark
                 ? 'bg-gradient-to-b from-[#2A3140] to-[#1D2330]'
-                : 'bg-gradient-to-b from-[#CDD3DD] to-[#BCC3CF]'
+                : 'bg-gradient-to-b from-[#CFD5DE] to-[#BFC6D1]'
             }`}
           >
-            <img
-              src={resolvedFullAvatar}
-              alt={`${displayName} avatar`}
-              draggable={false}
-              className={`h-[88%] w-auto max-w-[92%] object-contain select-none transition-transform duration-500 ${
-                is3D ? 'scale-105 rotate-2' : ''
-              }`}
-            />
+            {loading && !profileData?.fullAvatarUrl ? (
+              <div
+                className={`w-[120px] h-[180px] rounded-[16px] animate-pulse ${
+                  isDark ? 'bg-white/10' : 'bg-white/35'
+                }`}
+              />
+            ) : (
+              <img
+                src={resolvedFullAvatar}
+                alt={`${displayName} avatar`}
+                draggable={false}
+                className={`h-[88%] w-auto max-w-[92%] object-contain select-none transition-transform duration-500 ${
+                  is3D ? 'scale-105 rotate-2' : ''
+                }`}
+              />
+            )}
 
             {/* 3D Toggle Button Top-Right */}
             <button
@@ -198,7 +206,7 @@ export function ProfileView({
           </div>
 
           {/* Avatar Row Overlapping Bottom Left */}
-          <div className="flex items-end gap-4 px-1 -mt-[34px] relative z-10">
+          <div className="flex items-start gap-3.5 px-1 -mt-[42px] relative z-10">
             <div className="relative shrink-0">
               <div
                 className={`rounded-full p-[3px] ${
@@ -210,7 +218,7 @@ export function ProfileView({
 
               {/* Presence Status Dot (Online = blue, In Game = green, Studio = orange wrench) */}
               <div
-                className={`absolute bottom-[6px] right-[4px] rounded-full p-[2px] ${
+                className={`absolute bottom-[6px] right-[5px] rounded-full p-[2px] ${
                   isDark ? 'bg-[#0E1117]' : 'bg-[var(--rblx-page-bg)]'
                 }`}
               >
@@ -218,7 +226,7 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="min-w-0 pb-2">
+            <div className="min-w-0 pt-[48px]">
               <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <h1
                   className={`text-[24px] sm:text-[28px] font-extrabold leading-tight tracking-[-0.02em] truncate ${
@@ -505,7 +513,10 @@ export function ProfileView({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.14 }}
-                  onClick={() => setEditBioOpen(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditBioOpen(false);
+                  }}
                   role="dialog"
                   aria-modal="true"
                   aria-label="Edit Bio"

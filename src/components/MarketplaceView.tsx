@@ -216,6 +216,7 @@ export function MarketplaceView({
       featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER
     );
     setTryOnActive(false);
+    setIs3D(false);
     setBuyModalOpen(false);
     setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
@@ -228,6 +229,7 @@ export function MarketplaceView({
   const isKorbloxOrHeadless =
     selectedItem.id === KORBLOX_DEATHSPEAKER.id || selectedItem.id === HEADLESS_HORSEMAN.id;
   const showGiftButton = !isKorbloxOrHeadless || bundleGiftingEnabled;
+  const showKorblox3DVideo = is3D && selectedItem.id === KORBLOX_DEATHSPEAKER.id;
 
   const plusSavings =
     hasRobloxPlus && selectedItem.price > 0 ? Math.round(selectedItem.price * 0.1) : 0;
@@ -236,6 +238,7 @@ export function MarketplaceView({
   const handleSelectItem = (item: MarketplaceItem) => {
     setSelectedItem(item);
     setTryOnActive(false);
+    setIs3D(false);
     setBuyModalOpen(false);
     setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
@@ -276,30 +279,54 @@ export function MarketplaceView({
             className={`relative aspect-square w-full overflow-hidden flex items-center justify-center transition-all ${
               isMali ? (isDark ? 'rblx-mali-card-dark' : 'rblx-mali-card') : 'rounded-[6px]'
             } ${
-              selectedItem.id === HEADLESS_HORSEMAN.id ? 'px-6 pt-5 pb-16' : 'p-6'
-            } ${isDark ? 'bg-[#191E2A]' : 'bg-[#EDEEF1]'}`}
+              showKorblox3DVideo
+                ? 'p-0'
+                : selectedItem.id === HEADLESS_HORSEMAN.id
+                  ? 'px-6 pt-5 pb-16'
+                  : 'p-6'
+            } ${
+              showKorblox3DVideo
+                ? 'bg-[#EBECEF]'
+                : isDark
+                  ? 'bg-[#191E2A]'
+                  : 'bg-[#EDEEF1]'
+            }`}
           >
-            <img
-              src={selectedItem.imageUrl}
-              alt={selectedItem.name}
-              draggable={false}
-              className={`${
-                selectedItem.id === HEADLESS_HORSEMAN.id
-                  ? 'max-h-[78%] max-w-[84%]'
-                  : 'max-h-[88%] max-w-[88%]'
-              } object-contain select-none transition-transform duration-500 ${
-                is3D ? 'scale-105 rotate-3' : ''
-              } ${tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''}`}
-            />
+            {showKorblox3DVideo ? (
+              <video
+                src="/assets/aistudio/lv_0_20261220214338_cedf07a5.mp4"
+                autoPlay
+                loop
+                muted
+                playsInline
+                aria-label="Korblox Deathspeaker 3D preview"
+                className={`w-full h-full object-cover object-center scale-[1.03] select-none pointer-events-none ${
+                  tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''
+                }`}
+              />
+            ) : (
+              <img
+                src={selectedItem.imageUrl}
+                alt={selectedItem.name}
+                draggable={false}
+                className={`${
+                  selectedItem.id === HEADLESS_HORSEMAN.id
+                    ? 'max-h-[78%] max-w-[84%]'
+                    : 'max-h-[88%] max-w-[88%]'
+                } object-contain select-none transition-transform duration-500 ${
+                  is3D ? 'scale-105 rotate-3' : ''
+                } ${tryOnActive ? 'drop-shadow-[0_0_24px_rgba(51,95,255,0.45)]' : ''}`}
+              />
+            )}
 
             {tryOnActive && (
-              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-[6px] bg-[#2558FF] text-white text-[11.5px] font-bold shadow-xs">
+              <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-[6px] bg-[#2558FF] text-white text-[11.5px] font-bold shadow-xs">
                 Trying On
               </span>
             )}
 
             {/* Try On & 3D Pills bottom-right */}
-            <div className="absolute bottom-3 right-3 flex items-center gap-2">
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setTryOnActive((v) => !v)}
@@ -328,7 +355,7 @@ export function MarketplaceView({
                       : 'bg-[#D3D5DB] hover:bg-[#C5C8D0] text-[#202225]'
                 }`}
               >
-                3D
+                {is3D ? '2D' : '3D'}
               </button>
             </div>
           </div>
@@ -498,6 +525,33 @@ export function MarketplaceView({
                   {inCart ? 'Remove from cart' : 'Add to cart'}
                 </button>
               </>
+            )}
+
+            {isOwned && (
+              <button
+                type="button"
+                onClick={() => setTryOnActive((v) => !v)}
+                aria-label="Equip item"
+                title="Equip item"
+                className={`w-full h-[42px] rounded-[8px] bg-[#145BFF] hover:bg-[#0E4DE0] active:bg-[#0A3FC0] text-white flex items-center justify-center transition-colors cursor-pointer ${
+                  isMali ? 'rblx-mali-btn-primary' : ''
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="w-[22px] h-[22px]"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="6.8" r="2.6" />
+                  <path d="M8.4 12.6a3.6 3.6 0 0 1 7.2 0v3.5h-1.8v2.7h-3.6v-2.7H8.4v-3.5Z" />
+                  <ellipse cx="12" cy="19.6" rx="6.6" ry="1.8" />
+                </svg>
+              </button>
             )}
 
             {showGiftButton && (

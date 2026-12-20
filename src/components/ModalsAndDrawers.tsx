@@ -1,6 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Check, Send as SendPlaneIcon, ChevronDown, Monitor, Smartphone, Info } from 'lucide-react';
+import {
+  X,
+  Check,
+  Send as SendPlaneIcon,
+  ChevronDown,
+  ChevronUp,
+  Monitor,
+  Smartphone,
+  Info,
+  Lock,
+  ArrowLeft,
+  CreditCard,
+  AlertTriangle,
+} from 'lucide-react';
 import { ChatThread, FriendRequest, MembershipPlan, RobuxPackage } from '../data/plans';
 import {
   BONUS_BANNER_PRESETS,
@@ -714,29 +727,56 @@ export function InfoModal({
   );
 }
 
-type QuickPayStep = 'quick-pay' | 'working' | 'success';
+type QuickPayStep = 'select-payment' | 'card-details' | 'working' | 'success' | 'warning';
 
-type PaymentBrandId = 'visa' | 'mastercard' | 'paypal' | 'discovery' | 'amex';
+type CheckoutPaymentId = 'card' | 'paypal' | 'klarna' | 'roblox-card' | 'other';
 
-const SAVED_PAYMENT_METHODS: {
-  id: PaymentBrandId;
-  label: string;
-  last4?: string;
-  exp?: string;
-  subtext?: string;
-}[] = [
-  { id: 'visa', label: 'Visa', last4: '7236', exp: '06/28' },
-  { id: 'mastercard', label: 'Mastercard', last4: '4910', exp: '11/27' },
-  { id: 'paypal', label: 'PayPal', subtext: 'Linked account' },
-  { id: 'discovery', label: 'Discovery', last4: '8421', exp: '09/29' },
-  { id: 'amex', label: 'American Express', last4: '1004', exp: '03/28' },
-];
+function RobloxCheckoutWordmark({ className = 'text-[#202225]' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center font-['Montserrat',sans-serif] text-[22px] font-black tracking-[0.04em] leading-none select-none ${className}`}
+      aria-label="ROBLOX"
+    >
+      <span>R</span>
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        className="w-[20px] h-[20px] -mx-[1px] shrink-0"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          transform="rotate(14 12 12)"
+          d="M3 3H21V21H3V3ZM9.4 9.4V14.6H14.6V9.4H9.4Z"
+        />
+      </svg>
+      <span>BLOX</span>
+    </span>
+  );
+}
 
-function PaymentBrandBadge({ brand }: { brand: PaymentBrandId }) {
+function CheckoutBrandBadge({
+  brand,
+  compact = false,
+}: {
+  brand: 'visa' | 'mastercard' | 'discover' | 'amex' | 'paypal' | 'klarna' | 'roblox-card' | 'other';
+  compact?: boolean;
+}) {
+  const sizeClass = compact
+    ? 'w-[28px] h-[18px] rounded-[3px]'
+    : 'w-[48px] h-[30px] rounded-[5px]';
+
   if (brand === 'visa') {
     return (
-      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center shrink-0">
-        <span className="text-[#1434CB] text-[11px] font-black italic tracking-tight leading-none">
+      <span
+        className={`${sizeClass} border border-[#d6dce8] bg-white inline-flex items-center justify-center shrink-0`}
+      >
+        <span
+          className={`text-[#1434CB] font-black italic tracking-tight leading-none ${
+            compact ? 'text-[7px]' : 'text-[11px]'
+          }`}
+        >
           VISA
         </span>
       </span>
@@ -744,17 +784,65 @@ function PaymentBrandBadge({ brand }: { brand: PaymentBrandId }) {
   }
   if (brand === 'mastercard') {
     return (
-      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 32 20" className="w-[26px] h-[16px]" aria-hidden="true">
+      <span
+        className={`${sizeClass} ${
+          compact ? 'bg-[#1D1F24] border-[#1D1F24]' : 'bg-white border-[#d6dce8]'
+        } border inline-flex items-center justify-center shrink-0`}
+      >
+        <svg viewBox="0 0 32 20" className={compact ? 'w-[18px] h-[12px]' : 'w-[28px] h-[18px]'} aria-hidden="true">
           <circle cx="12" cy="10" r="7.5" fill="#EB001B" />
           <circle cx="20" cy="10" r="7.5" fill="#F79E1B" fillOpacity="0.92" />
         </svg>
       </span>
     );
   }
+  if (brand === 'discover') {
+    return (
+      <span
+        className={`${sizeClass} border border-[#d6dce8] bg-white inline-flex items-center justify-center relative overflow-hidden shrink-0`}
+      >
+        <span
+          className={`font-black tracking-tight text-[#18191B] z-10 inline-flex items-center ${
+            compact ? 'text-[4.2px]' : 'text-[7px]'
+          }`}
+        >
+          DISC
+          <span
+            className={`inline-block rounded-full bg-[#FF6000] mx-[0.4px] ${
+              compact ? 'w-[3px] h-[3px]' : 'w-[5.5px] h-[5.5px]'
+            }`}
+          />
+          VER
+        </span>
+        <span
+          aria-hidden="true"
+          className={`absolute -bottom-[5px] -right-[3px] rounded-tl-full bg-[#FF6000] ${
+            compact ? 'w-[12px] h-[8px]' : 'w-[18px] h-[12px]'
+          }`}
+        />
+      </span>
+    );
+  }
+  if (brand === 'amex') {
+    return (
+      <span
+        className={`${sizeClass} border border-[#1E6CC2] bg-[#1F72C4] inline-flex items-center justify-center shrink-0`}
+      >
+        <span
+          className={`text-white font-black tracking-tight leading-none ${
+            compact ? 'text-[5.5px]' : 'text-[8.5px]'
+          }`}
+        >
+          AMEX
+        </span>
+      </span>
+    );
+  }
   if (brand === 'paypal') {
     return (
-      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex flex-col items-center justify-center shrink-0 leading-none">
+      <span
+        className={`${sizeClass} border border-[#d6dce8] bg-white inline-flex flex-col items-center justify-center shrink-0 leading-none`}
+      >
         <svg viewBox="0 0 24 18" className="w-[14px] h-[12px]" aria-hidden="true">
           <path
             d="M7.5 2h5.2c2.5 0 4 1.2 3.6 3.5-.4 2.5-2.2 3.8-4.7 3.8H9.8l-.8 4.7H6.2L7.5 2Z"
@@ -771,103 +859,134 @@ function PaymentBrandBadge({ brand }: { brand: PaymentBrandId }) {
       </span>
     );
   }
-  if (brand === 'discovery') {
+  if (brand === 'klarna') {
     return (
-      <span className="w-[46px] h-[28px] rounded-[6px] border border-[#d6dce8] bg-white inline-flex items-center justify-center relative overflow-hidden shrink-0">
-        <span className="text-[7px] font-black tracking-tight text-[#18191B] z-10 inline-flex items-center">
-          DISC
-          <span className="inline-block w-[5.5px] h-[5.5px] rounded-full bg-[#FF6000] mx-[0.5px]" />
-          VER
+      <span
+        className={`${sizeClass} bg-[#FFB3C7] border border-[#FFB3C7] inline-flex items-center justify-center shrink-0`}
+      >
+        <span className="text-[#0B051D] text-[10px] font-black tracking-tight leading-none">
+          Klarna
         </span>
-        <span
-          aria-hidden="true"
-          className="absolute -bottom-[5px] -right-[3px] w-[18px] h-[12px] rounded-tl-full bg-[#FF6000]"
-        />
+      </span>
+    );
+  }
+  if (brand === 'roblox-card') {
+    return (
+      <span
+        className={`${sizeClass} bg-[#1A1C20] border border-[#1A1C20] inline-flex items-center justify-center shrink-0`}
+      >
+        <svg viewBox="0 0 24 24" fill="#FFFFFF" className="w-[16px] h-[16px]" aria-hidden="true">
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            transform="rotate(14 12 12)"
+            d="M4 4H20V20H4V4ZM9.6 9.6V14.4H14.4V9.6H9.6Z"
+          />
+        </svg>
       </span>
     );
   }
   return (
-    <span className="w-[46px] h-[28px] rounded-[6px] border border-[#1E6CC2] bg-[#1F72C4] inline-flex items-center justify-center shrink-0">
-      <span className="text-white text-[8px] font-black tracking-tight leading-none">
-        AM EX
-      </span>
+    <span
+      className={`${sizeClass} bg-[#9CA0A8] border border-[#8E939B] inline-flex flex-col justify-between p-[5px] shrink-0 overflow-hidden`}
+    >
+      <span className="block w-full h-[4px] bg-[#3E4148] rounded-[1px]" />
+      <span className="block w-[10px] h-[3px] bg-white/75 rounded-[1px]" />
     </span>
   );
 }
+
+const CHECKOUT_PAYMENT_TYPES: { id: CheckoutPaymentId; label: string }[] = [
+  { id: 'card', label: 'Credit / Debit Card' },
+  { id: 'paypal', label: 'PayPal' },
+  { id: 'klarna', label: 'Klarna' },
+  { id: 'roblox-card', label: 'Redeem Roblox Card' },
+  { id: 'other', label: 'Other' },
+];
+
+const BILLING_COUNTRIES = [
+  'United Kingdom',
+  'United States',
+  'Canada',
+  'Australia',
+  'Germany',
+  'France',
+  'Spain',
+  'Netherlands',
+  'Other',
+];
 
 export function BuyRobuxPackageModal({
   pkg,
   colorTheme = 'light',
   uiStyle = 'classic',
   onClose,
+  onCreditPackage,
   onConfirm,
 }: {
   pkg: RobuxPackage | null;
   colorTheme?: 'light' | 'dark';
   uiStyle?: BuyRobuxUiStyle;
   onClose: () => void;
+  onCreditPackage?: (pkg: RobuxPackage) => void;
   onConfirm: (pkg: RobuxPackage) => void;
 }) {
-  const [step, setStep] = useState<QuickPayStep>('quick-pay');
-  const [paymentIdx, setPaymentIdx] = useState(0);
-  const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
-  const [isHoldingPay, setIsHoldingPay] = useState(false);
-  const [holdProgress, setHoldProgress] = useState(0);
+  const [step, setStep] = useState<QuickPayStep>('select-payment');
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const holdRafRef = useRef<number | null>(null);
-  const holdStartRef = useRef<number | null>(null);
+  // Transient fake checkout inputs — never transmitted or persisted
+  const [emailInput, setEmailInput] = useState('');
+  const [cardNumberInput, setCardNumberInput] = useState('');
+  const [expiryInput, setExpiryInput] = useState('');
+  const [securityCodeInput, setSecurityCodeInput] = useState('');
+  const [nameOnCardInput, setNameOnCardInput] = useState('');
+  const [billingCountry, setBillingCountry] = useState('United Kingdom');
+  const [postalCodeInput, setPostalCodeInput] = useState('');
+  const [saveDetailsChecked, setSaveDetailsChecked] = useState(false);
+
   const workingTimerRef = useRef<number | null>(null);
-  const paymentPickerRef = useRef<HTMLDivElement | null>(null);
+  const creditedRef = useRef(false);
 
   const isDark = colorTheme === 'dark';
   const open = Boolean(pkg);
 
-  const cancelHoldPay = () => {
-    if (holdRafRef.current !== null) {
-      window.cancelAnimationFrame(holdRafRef.current);
-      holdRafRef.current = null;
-    }
-    holdStartRef.current = null;
-    setIsHoldingPay(false);
-    setHoldProgress(0);
+  const resetFakeInputs = () => {
+    setEmailInput('');
+    setCardNumberInput('');
+    setExpiryInput('');
+    setSecurityCodeInput('');
+    setNameOnCardInput('');
+    setBillingCountry('United Kingdom');
+    setPostalCodeInput('');
+    setSaveDetailsChecked(false);
+    setDetailsOpen(false);
   };
 
   useEffect(() => {
-    cancelHoldPay();
-    setPaymentDropdownOpen(false);
     if (workingTimerRef.current !== null) {
       window.clearTimeout(workingTimerRef.current);
       workingTimerRef.current = null;
     }
+    resetFakeInputs();
+    creditedRef.current = false;
     if (open) {
-      setStep('quick-pay');
+      setStep('select-payment');
     }
   }, [open, pkg?.id]);
 
   useEffect(() => {
-    if (!paymentDropdownOpen) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (paymentPickerRef.current && !paymentPickerRef.current.contains(e.target as Node)) {
-        setPaymentDropdownOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', handleOutsideClick);
-    return () => window.removeEventListener('mousedown', handleOutsideClick);
-  }, [paymentDropdownOpen]);
-
-  useEffect(() => {
     return () => {
-      if (holdRafRef.current !== null) {
-        window.cancelAnimationFrame(holdRafRef.current);
-      }
       if (workingTimerRef.current !== null) {
         window.clearTimeout(workingTimerRef.current);
       }
     };
   }, []);
 
-  const startWorkingPhase = () => {
-    cancelHoldPay();
+  const handlePaySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pkg || step !== 'card-details') return;
+    // Clear transient fake inputs immediately and return to Buy Robux tab with Working... UI
+    resetFakeInputs();
     setStep('working');
     if (workingTimerRef.current !== null) {
       window.clearTimeout(workingTimerRef.current);
@@ -875,548 +994,676 @@ export function BuyRobuxPackageModal({
     workingTimerRef.current = window.setTimeout(() => {
       workingTimerRef.current = null;
       setStep('success');
-    }, 3000);
+    }, 2600);
   };
 
-  const HOLD_DURATION_MS = 3000;
-
-  const startHoldPay = () => {
-    if (!pkg || step !== 'quick-pay' || isHoldingPay) return;
-    cancelHoldPay();
-    setIsHoldingPay(true);
-    holdStartRef.current = performance.now();
-
-    const tick = (now: number) => {
-      if (holdStartRef.current === null) return;
-      const elapsed = now - holdStartRef.current;
-      const ratio = Math.min(1, elapsed / HOLD_DURATION_MS);
-      setHoldProgress(ratio);
-
-      if (ratio >= 1) {
-        startWorkingPhase();
-        return;
-      }
-      holdRafRef.current = window.requestAnimationFrame(tick);
-    };
-
-    holdRafRef.current = window.requestAnimationFrame(tick);
+  const handleSuccessOk = () => {
+    if (!pkg) return;
+    if (!creditedRef.current) {
+      creditedRef.current = true;
+      onCreditPackage?.(pkg);
+    }
+    setStep('warning');
   };
 
-  const activePayment = SAVED_PAYMENT_METHODS[paymentIdx % SAVED_PAYMENT_METHODS.length];
+  const handleWarningDone = () => {
+    if (!pkg) return;
+    if (!creditedRef.current) {
+      creditedRef.current = true;
+      onConfirm(pkg);
+    } else {
+      onClose();
+    }
+  };
+
+  const bonusAmount = pkg ? Math.max(0, pkg.amount - pkg.originalAmount) : 0;
   const currencySymbol = pkg?.price.match(/^[^\d]+/)?.[0] || '£';
 
   return (
     <AnimatePresence>
       {pkg && (
-        <motion.div
-          key="quick-pay-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={() => {
-            if (step === 'quick-pay') onClose();
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            step === 'quick-pay'
-              ? 'Quick Pay'
-              : step === 'working'
-                ? 'Processing payment'
-                : 'Purchase successful'
-          }
-          className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
-            uiStyle === 'glass' && step !== 'quick-pay'
-              ? 'bg-black/35 backdrop-blur-[2px]'
-              : 'bg-black/45'
-          }`}
-        >
-          <AnimatePresence mode="wait">
-            {step === 'quick-pay' && (
-              <motion.div
-                key="quick-pay-card"
-                initial={{ opacity: 0, scale: 0.94, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                onClick={(e) => e.stopPropagation()}
-                className={`w-full max-w-[500px] rounded-[14px] border shadow-[0_24px_64px_rgba(0,0,0,0.28)] ${
-                  isDark
-                    ? 'bg-[#171B24] border-[#2A3142] text-[#F3F4F6]'
-                    : 'bg-white border-[#dcdfe6] text-[#202225]'
-                }`}
-              >
-                {/* Header */}
-                <div className="px-6 pt-5 pb-3 flex items-center justify-between">
-                  <h3 className="text-[19px] font-bold tracking-[-0.015em]">Quick Pay</h3>
+        <>
+          {/* STEP 1: Full-Screen Roblox Secure Checkout (Select payment type) */}
+          {step === 'select-payment' && (
+            <motion.div
+              key="checkout-select-payment"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Secure checkout"
+              className="fixed inset-0 z-[90] bg-white text-[#202225] overflow-y-auto"
+            >
+              <div className="max-w-[780px] mx-auto px-5 sm:px-8 pt-6 pb-12">
+                {/* Top Roblox Wordmark + Close */}
+                <div className="flex items-center justify-between mb-6">
                   <button
                     type="button"
                     onClick={onClose}
-                    aria-label="Close Quick Pay"
-                    className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
-                      isDark
-                        ? 'text-[#9CA3AF] hover:bg-[#222836] hover:text-white'
-                        : 'text-[#606266] hover:bg-[#f2f4f5] hover:text-[#202225]'
-                    }`}
+                    className="cursor-pointer hover:opacity-80 transition-opacity"
+                    aria-label="Back to Buy Robux"
                   >
-                    <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                    <RobloxCheckoutWordmark />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close checkout"
+                    className="p-2 rounded-[8px] text-[#606266] hover:bg-[#f2f4f5] hover:text-[#202225] transition-colors cursor-pointer"
+                  >
+                    <X className="w-5 h-5" strokeWidth={2} />
                   </button>
                 </div>
 
-                {/* Robux Package Summary (no bonus item) */}
-                <div className="px-6 pb-5">
-                  <div className="flex items-center gap-3.5 py-2.5">
-                    <RobuxCoinIcon
-                      className={`w-[36px] h-[36px] shrink-0 ${
-                        isDark ? 'brightness-0 invert' : ''
-                      }`}
-                    />
-                    <div>
-                      <div className="font-['Montserrat',sans-serif] text-[20px] font-bold leading-tight">
-                        {pkg.amount.toLocaleString()} Robux
-                      </div>
-                      <div
-                        className={`text-[14px] font-medium mt-0.5 tabular-nums ${
-                          isDark ? 'text-[#D1D5DB]' : 'text-[#202225]'
-                        }`}
-                      >
-                        {pkg.price}
-                      </div>
-                    </div>
-                  </div>
+                {/* Secure Checkout Title */}
+                <div className="flex items-center gap-2.5 mb-5">
+                  <Lock className="w-[22px] h-[22px] text-[#202225] fill-[#202225]" strokeWidth={1.8} />
+                  <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-[-0.02em] text-[#202225]">
+                    Secure checkout
+                  </h1>
+                </div>
 
-                  {/* Subtotal / Tax Breakdown */}
-                  <div
-                    className={`mt-2 pt-3 pb-3 border-t border-b space-y-1.5 text-[13.5px] ${
-                      isDark ? 'border-[#262C3B]' : 'border-[#e5e7eb]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className={isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'}>Subtotal</span>
-                      <span className="tabular-nums">{pkg.price}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span
-                        className={`inline-flex items-center gap-1.5 ${
-                          isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'
-                        }`}
-                      >
-                        <span>Tax</span>
-                        <Info className="w-3.5 h-3.5 text-[#8e9297]" />
+                {/* Package Summary Card */}
+                <div className="rounded-[12px] border border-[#DFE2E8] bg-white px-5 sm:px-6 py-5 mb-7">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 flex-wrap min-w-0">
+                      <span className="inline-flex items-center gap-1.5">
+                        <RobuxCoinIcon className="w-[22px] h-[22px]" />
+                        <span className="font-['Montserrat',sans-serif] text-[24px] font-extrabold tracking-[-0.02em] text-[#202225] tabular-nums">
+                          {pkg.amount.toLocaleString()}
+                        </span>
                       </span>
-                      <span className="tabular-nums">{currencySymbol}0.00</span>
-                    </div>
-                  </div>
 
-                  {/* Total due */}
-                  <div className="py-3 flex items-center justify-between text-[14.5px] font-bold">
-                    <span>Total due</span>
-                    <span className="tabular-nums">{pkg.price}</span>
-                  </div>
-
-                  {/* Saved Payment Method Selector */}
-                  <div ref={paymentPickerRef} className="mt-1 space-y-2 relative">
-                    <div className={`text-[13px] ${isDark ? 'text-[#D1D5DB]' : 'text-[#393b3d]'}`}>
-                      The amount will be charged to:
+                      {bonusAmount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[#6B7280]">
+                          <RobuxCoinIcon className="w-[17px] h-[17px] opacity-55" />
+                          <span className="font-['Montserrat',sans-serif] text-[18px] font-semibold line-through tabular-nums">
+                            {pkg.originalAmount.toLocaleString()}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
+                    <span className="text-[22px] font-extrabold tracking-[-0.015em] text-[#202225] tabular-nums shrink-0">
+                      {pkg.price}
+                    </span>
+                  </div>
+
+                  {bonusAmount > 0 && (
+                    <div className="mt-3">
+                      <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFEFF3] text-[#202225] text-[13px] font-bold tabular-nums">
+                        +{bonusAmount.toLocaleString()} bonus
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Select Payment Type */}
+                <h2 className="text-[18px] font-bold tracking-[-0.01em] text-[#202225] mb-3.5">
+                  Select payment type:
+                </h2>
+
+                <div className="space-y-3">
+                  {CHECKOUT_PAYMENT_TYPES.map((method) => (
                     <button
+                      key={method.id}
                       type="button"
-                      onClick={() => setPaymentDropdownOpen((v) => !v)}
-                      aria-expanded={paymentDropdownOpen}
-                      aria-haspopup="listbox"
-                      className={`w-full h-[46px] px-3.5 rounded-[10px] border flex items-center justify-between transition-colors cursor-pointer ${
-                        isDark
-                          ? 'bg-[#11141B] border-[#323A4D] hover:border-[#4D77FF]'
-                          : 'bg-white border-[#8e9297] hover:border-[#202225]'
-                      }`}
+                      onClick={() => setStep('card-details')}
+                      className="w-full min-h-[66px] px-4 sm:px-5 py-3 rounded-[10px] border border-[#DCDEE4] bg-[#F7F7F8] hover:bg-[#EFEFF2] hover:border-[#BFC3CC] active:bg-[#E7E8EC] flex items-center justify-between gap-4 transition-colors cursor-pointer text-left"
                     >
-                      <div className="flex items-center gap-3 text-[14px] min-w-0">
-                        <PaymentBrandBadge brand={activePayment.id} />
-                        {activePayment.last4 ? (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {method.id === 'card' ? (
                           <>
-                            <span className="font-semibold tracking-wider tabular-nums">
-                              ****{activePayment.last4}
-                            </span>
-                            <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
-                              Exp: {activePayment.exp}
-                            </span>
+                            <CheckoutBrandBadge brand="visa" />
+                            <CheckoutBrandBadge brand="mastercard" />
+                            <CheckoutBrandBadge brand="discover" />
+                            <CheckoutBrandBadge brand="amex" />
                           </>
                         ) : (
-                          <>
-                            <span className="font-semibold">{activePayment.label}</span>
-                            {activePayment.subtext && (
-                              <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>
-                                {activePayment.subtext}
-                              </span>
-                            )}
-                          </>
+                          <CheckoutBrandBadge brand={method.id} />
                         )}
                       </div>
-                      <ChevronDown
-                        className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                          paymentDropdownOpen ? 'rotate-180' : ''
-                        } ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}
-                      />
-                    </button>
-
-                    <AnimatePresence>
-                      {paymentDropdownOpen && (
-                        <motion.div
-                          role="listbox"
-                          aria-label="Select payment method"
-                          initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                          transition={{ duration: 0.14 }}
-                          className={`absolute left-0 right-0 top-[76px] z-30 rounded-[12px] border py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.22)] ${
-                            isDark
-                              ? 'bg-[#171B24] border-[#323A4D]'
-                              : 'bg-white border-[#d2d5dc]'
-                          }`}
-                        >
-                          {SAVED_PAYMENT_METHODS.map((method, idx) => {
-                            const selected = activePayment.id === method.id;
-                            return (
-                              <button
-                                key={method.id}
-                                type="button"
-                                role="option"
-                                aria-selected={selected}
-                                onClick={() => {
-                                  setPaymentIdx(idx);
-                                  setPaymentDropdownOpen(false);
-                                }}
-                                className={`w-full px-4 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                                  selected
-                                    ? isDark
-                                      ? 'bg-[#222836]'
-                                      : 'bg-[#f3f5f8]'
-                                    : isDark
-                                      ? 'hover:bg-[#1E2432]'
-                                      : 'hover:bg-[#f6f7f9]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3.5">
-                                  <PaymentBrandBadge brand={method.id} />
-                                  <span
-                                    className={`text-[14.5px] font-normal ${
-                                      isDark ? 'text-[#F3F4F6]' : 'text-[#202225]'
-                                    }`}
-                                  >
-                                    {method.label}
-                                  </span>
-                                </div>
-                                {selected && (
-                                  <Check className="w-4 h-4 text-[#2558FF] shrink-0" strokeWidth={2.5} />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    <button
-                      type="button"
-                      onClick={() => setPaymentDropdownOpen((v) => !v)}
-                      className="text-[13px] font-medium text-[#0066cc] hover:underline cursor-pointer"
-                    >
-                      Use a different payment method
-                    </button>
-                  </div>
-
-                  {/* Legal Notice */}
-                  <p
-                    className={`mt-3.5 text-[10.5px] leading-[1.4] ${
-                      isDark ? 'text-[#9CA3AF]' : 'text-[#393b3d]'
-                    }`}
-                  >
-                    I agree I am purchasing a limited license to access the product governed by the{' '}
-                    <span className="font-semibold underline">Terms of the License</span>. By
-                    purchasing Robux, you agree to our{' '}
-                    <span className="font-semibold underline">Terms of Use</span>, including the
-                    arbitration clause and revocation policy, and our{' '}
-                    <span className="font-semibold underline">Privacy Policy</span>. You can delete
-                    your saved payment information anytime from the{' '}
-                    <span className="font-semibold underline">Billing Settings</span> page. Your
-                    payment information will be stored by Stripe, Inc. By submitting payment
-                    information, you agree to{' '}
-                    <span className="font-semibold underline">Stripe Terms of Use</span> and{' '}
-                    <span className="font-semibold underline">Privacy Policy</span>.
-                  </p>
-
-                  {/* Action Buttons: Pay Now (Hold) & Cancel */}
-                  <div className="mt-5 flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        startHoldPay();
-                      }}
-                      onPointerUp={cancelHoldPay}
-                      onPointerLeave={cancelHoldPay}
-                      onPointerCancel={cancelHoldPay}
-                      onKeyDown={(e) => {
-                        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-                          e.preventDefault();
-                          startHoldPay();
-                        }
-                      }}
-                      onKeyUp={(e) => {
-                        if (e.key === ' ' || e.key === 'Enter') {
-                          e.preventDefault();
-                          cancelHoldPay();
-                        }
-                      }}
-                      onBlur={cancelHoldPay}
-                      className={`relative overflow-hidden h-[40px] min-w-[152px] px-5 rounded-[8px] text-[14px] font-bold text-white transition-colors select-none touch-none cursor-pointer ${
-                        isHoldingPay ? 'bg-[#193BB8]' : 'bg-[#2558FF] hover:bg-[#1E4BE0]'
-                      }`}
-                    >
-                      {isHoldingPay && (
-                        <span
-                          aria-hidden="true"
-                          style={{ width: `${Math.round(holdProgress * 1000) / 10}%` }}
-                          className="absolute inset-y-0 left-0 bg-[#3B76FF] pointer-events-none"
-                        />
-                      )}
-                      <span className="relative z-10 whitespace-nowrap">
-                        {isHoldingPay
-                          ? `Holding... ${Math.max(1, Math.ceil((1 - holdProgress) * 3))}s`
-                          : 'Pay Now (Hold)'}
+                      <span className="text-[15.5px] font-normal text-[#4B5563] whitespace-nowrap">
+                        {method.label}
                       </span>
                     </button>
+                  ))}
+                </div>
+
+                {/* Legal Footer */}
+                <p className="mt-6 text-[13.5px] leading-[1.45] text-[#4B5563]">
+                  By purchasing Robux, you agree to our{' '}
+                  <span className="font-bold text-[#202225]">Terms of Use</span>, including the
+                  arbitration clause and revocation policy.
+                </p>
+              </div>
+            </motion.div>
+          )}
+
+          {/* STEP 2: Full-Screen Dark Header + Card Details Checkout Form */}
+          {step === 'card-details' && (
+            <motion.div
+              key="checkout-card-details"
+              initial={{ opacity: 0, x: 18 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Enter payment details"
+              className="fixed inset-0 z-[90] bg-white text-[#202225] overflow-y-auto"
+            >
+              {/* Dark Roblox Header */}
+              <div className="bg-[#1C1D20] text-white px-5 pt-4 pb-6">
+                <div className="max-w-[540px] mx-auto">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setStep('select-payment')}
+                        aria-label="Back to payment methods"
+                        className="p-1.5 -ml-1.5 rounded-[8px] text-[#9CA3AF] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                      </button>
+                      <RobloxCheckoutWordmark className="text-white" />
+                    </div>
 
                     <button
                       type="button"
-                      onClick={onClose}
-                      className={`h-[40px] px-6 rounded-[8px] text-[14px] font-semibold transition-colors cursor-pointer ${
-                        isDark
-                          ? 'bg-[#262C3A] hover:bg-[#323A4D] text-white'
-                          : 'bg-[#e3e5e8] hover:bg-[#d6d8dd] text-[#202225]'
-                      }`}
+                      onClick={() => setDetailsOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#E5E7EB] border-b border-dotted border-white/40 pb-[1px] hover:text-white cursor-pointer"
                     >
-                      Cancel
+                      <span>Details</span>
+                      {detailsOpen ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
+
+                  <div className="mt-5 text-center">
+                    <div className="text-[16px] font-medium text-[#D1D5DB]">
+                      {pkg.amount} Robux
+                    </div>
+                    <div className="mt-1 text-[34px] font-extrabold tracking-[-0.02em] leading-tight tabular-nums">
+                      {pkg.price}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailsOpen((v) => !v)}
+                      className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] bg-[#34363B] hover:bg-[#404349] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+                    >
+                      <span>View details</span>
+                      {detailsOpen ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  {detailsOpen && (
+                    <div className="mt-4 pt-3.5 border-t border-white/15 space-y-1.5 text-[13px] text-[#D1D5DB]">
+                      <div className="flex items-center justify-between">
+                        <span>{pkg.amount.toLocaleString()} Robux package</span>
+                        <span className="tabular-nums font-medium text-white">{pkg.price}</span>
+                      </div>
+                      {bonusAmount > 0 && (
+                        <div className="flex items-center justify-between">
+                          <span>Bonus Robux included</span>
+                          <span className="tabular-nums">+{bonusAmount.toLocaleString()}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span>VAT / Tax</span>
+                        <span className="tabular-nums">{currencySymbol}0.00</span>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-white/10 font-bold text-white">
+                        <span>Total due</span>
+                        <span className="tabular-nums">{pkg.price}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </motion.div>
-            )}
+              </div>
 
-            {/* STEP 2: Working... Modal */}
-            {step === 'working' &&
-              (uiStyle === 'glass' ? (
-                <motion.div
-                  key="quick-pay-working-glass"
-                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`relative w-full max-w-[360px] rounded-[16px] border px-7 py-6 overflow-hidden backdrop-blur-2xl ${
-                    isDark
-                      ? 'bg-[#111520]/55 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'bg-white/55 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                  }`}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
+              {/* White Payment Form */}
+              <form
+                onSubmit={handlePaySubmit}
+                noValidate
+                className="max-w-[540px] mx-auto px-5 sm:px-6 pt-7 pb-10 space-y-6"
+              >
+                {/* Contact information */}
+                <section>
+                  <h2 className="text-[18px] font-bold text-[#202225] mb-3">
+                    Contact information
+                  </h2>
+                  <label className="block text-[14px] font-medium text-[#4B5563] mb-1.5">
+                    Email
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="email"
+                    autoComplete="off"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full h-[46px] px-3.5 rounded-[9px] border border-[#D8DBE2] focus:border-[#2F63FF] text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none transition-colors"
                   />
+                </section>
 
-                  <div className="flex items-center gap-5">
-                    <div className="relative w-[48px] h-[48px] shrink-0 flex items-center justify-center">
+                {/* Payment method */}
+                <section>
+                  <h2 className="text-[18px] font-bold text-[#202225] mb-3">
+                    Payment method
+                  </h2>
+
+                  <div className="rounded-[12px] border border-[#E5E7EB] p-4 sm:p-5 space-y-4">
+                    {/* Card Header */}
+                    <div className="flex items-center gap-2.5 text-[15px] font-bold text-[#202225]">
+                      <CreditCard className="w-[18px] h-[18px] text-[#202225]" strokeWidth={2.2} />
+                      <span>Card</span>
+                    </div>
+
+                    {/* Card information */}
+                    <div>
+                      <label className="block text-[14px] font-medium text-[#4B5563] mb-1.5">
+                        Card information
+                      </label>
+                      <div className="rounded-[9px] border border-[#D8DBE2] overflow-hidden focus-within:border-[#2F63FF] transition-colors">
+                        <div className="relative flex items-center border-b border-[#E5E7EB]">
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            value={cardNumberInput}
+                            onChange={(e) => setCardNumberInput(e.target.value)}
+                            placeholder="Card number"
+                            aria-label="Card number"
+                            className="w-full h-[44px] pl-3.5 pr-[136px] text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none"
+                          />
+                          <div className="pointer-events-none absolute right-2.5 flex items-center gap-1">
+                            <CheckoutBrandBadge brand="visa" compact />
+                            <CheckoutBrandBadge brand="mastercard" compact />
+                            <CheckoutBrandBadge brand="amex" compact />
+                            <CheckoutBrandBadge brand="discover" compact />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 divide-x divide-[#E5E7EB]">
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            value={expiryInput}
+                            onChange={(e) => setExpiryInput(e.target.value)}
+                            placeholder="MM / YY"
+                            aria-label="Expiration date"
+                            className="w-full h-[44px] px-3.5 text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none"
+                          />
+                          <div className="relative flex items-center">
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              value={securityCodeInput}
+                              onChange={(e) => setSecurityCodeInput(e.target.value)}
+                              placeholder="Security code"
+                              aria-label="Security code"
+                              className="w-full h-[44px] pl-3.5 pr-10 text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-2.5 inline-flex flex-col items-end text-[#6B7280]"
+                            >
+                              <CreditCard className="w-[18px] h-[14px]" strokeWidth={1.6} />
+                              <span className="text-[7px] font-bold leading-none -mt-[2px]">
+                                123
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Name on card */}
+                    <div>
+                      <label className="block text-[14px] font-medium text-[#4B5563] mb-1.5">
+                        Name on card
+                      </label>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        value={nameOnCardInput}
+                        onChange={(e) => setNameOnCardInput(e.target.value)}
+                        placeholder="First and last name"
+                        className="w-full h-[44px] px-3.5 rounded-[9px] border border-[#D8DBE2] focus:border-[#2F63FF] text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none transition-colors"
+                      />
+                    </div>
+
+                    {/* Billing information */}
+                    <div>
+                      <label className="block text-[14px] font-medium text-[#4B5563] mb-1.5">
+                        Billing information
+                      </label>
+                      <div className="rounded-[9px] border border-[#D8DBE2] overflow-hidden focus-within:border-[#2F63FF] transition-colors">
+                        <div className="relative border-b border-[#E5E7EB]">
+                          <select
+                            value={billingCountry}
+                            onChange={(e) => setBillingCountry(e.target.value)}
+                            aria-label="Billing country"
+                            className="w-full h-[44px] pl-3.5 pr-10 appearance-none bg-white text-[15px] text-[#202225] focus:outline-none cursor-pointer"
+                          >
+                            {BILLING_COUNTRIES.map((country) => (
+                              <option key={country} value={country}>
+                                {country}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#4B5563]" />
+                        </div>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={postalCodeInput}
+                          onChange={(e) => setPostalCodeInput(e.target.value)}
+                          placeholder="Postal code"
+                          aria-label="Postal code"
+                          className="w-full h-[44px] px-3.5 text-[15px] text-[#202225] placeholder-[#9CA3AF] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Save payment details checkbox */}
+                    <label className="inline-flex items-center gap-2.5 text-[14px] text-[#393B3D] cursor-pointer select-none pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={saveDetailsChecked}
+                        onChange={(e) => setSaveDetailsChecked(e.target.checked)}
+                        className="w-[18px] h-[18px] rounded-[4px] border border-[#D1D5DB] accent-[#2F63FF] cursor-pointer"
+                      />
+                      <span>Save payment details for future purchases</span>
+                    </label>
+                  </div>
+                </section>
+
+                {/* Legal Agreement Copy */}
+                <p className="text-[13px] leading-[1.48] text-[#4B5563] px-1">
+                  <strong className="text-[#202225]">
+                    I agree that I am purchasing a limited license to access the product governed by
+                    the{' '}
+                  </strong>
+                  <span className="underline">Terms of License</span>. By submitting payment
+                  information you agree to <span className="underline">Roblox Terms</span> and{' '}
+                  <span className="underline">Privacy Policy</span> including the arbitration clause
+                  and revocation policy.{' '}
+                  <strong className="text-[#202225]">
+                    If you save your payment information, this will be your default purchase method
+                    for all future Roblox purchases.
+                  </strong>{' '}
+                  You can <span className="underline">delete your saved payment information</span>{' '}
+                  anytime from the <span className="underline">Billing Settings</span> page. Your
+                  payment information will be stored by Stripe, Inc. You agree to Stripe&rsquo;s{' '}
+                  <span className="underline">Terms of Use</span> and{' '}
+                  <span className="underline">Privacy Policy</span>. EU, UK and EEA residents: you
+                  consent to the immediate performance of the contract and acknowledge that you
+                  thereby lose your right of withdrawal.
+                </p>
+
+                {/* Blue Pay Button */}
+                <button
+                  type="submit"
+                  className="w-full h-[46px] rounded-[8px] bg-[#2F63FF] hover:bg-[#2452E0] active:bg-[#1E46C4] text-white text-[16px] font-bold transition-colors cursor-pointer"
+                >
+                  Pay
+                </button>
+
+                {/* Stripe Footer */}
+                <div className="pt-1 flex items-center justify-center gap-3 text-[12.5px] text-[#6B7280]">
+                  <span>
+                    Powered by <strong className="font-extrabold text-[#4B5563]">stripe</strong>
+                  </span>
+                  <span className="h-3.5 w-[1px] bg-[#D1D5DB]" aria-hidden="true" />
+                  <span>Legal</span>
+                  <span>Contact</span>
+                </div>
+              </form>
+            </motion.div>
+          )}
+
+          {/* STEPS 3, 4 & 5: Working..., Successfully Purchased, & Black-Outline Warning Over Buy Robux Tab */}
+          {(step === 'working' || step === 'success' || step === 'warning') && (
+            <motion.div
+              key="checkout-post-pay-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                step === 'working'
+                  ? 'Processing payment'
+                  : step === 'success'
+                    ? 'Purchase successful'
+                    : 'Purchase security notice'
+              }
+              className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+                uiStyle === 'glass' ? 'bg-black/35 backdrop-blur-[2px]' : 'bg-black/45'
+              }`}
+            >
+              <AnimatePresence mode="wait">
+                {step === 'working' &&
+                  (uiStyle === 'glass' ? (
+                    <motion.div
+                      key="quick-pay-working-glass"
+                      initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`relative w-full max-w-[360px] rounded-[16px] border px-7 py-6 overflow-hidden backdrop-blur-2xl ${
+                        isDark
+                          ? 'bg-[#111520]/55 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                          : 'bg-white/55 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                      }`}
+                    >
                       <div
                         aria-hidden="true"
-                        className={`absolute inset-0 rounded-full blur-[6px] ${
-                          isDark ? 'bg-white/15' : 'bg-black/10'
-                        }`}
+                        className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
                       />
-                      <motion.svg
-                        viewBox="0 0 48 48"
-                        className="w-[46px] h-[46px]"
-                        animate={{ rotate: 360 }}
-                        transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
-                      >
-                        <circle
-                          cx="24"
-                          cy="24"
-                          r="19"
-                          fill="none"
-                          stroke={isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,18,20,0.12)'}
-                          strokeWidth="4.2"
-                        />
-                        <circle
-                          cx="24"
-                          cy="24"
-                          r="19"
-                          fill="none"
-                          stroke={isDark ? '#0B0C0E' : '#111214'}
-                          strokeWidth="4.4"
-                          strokeLinecap="round"
-                          strokeDasharray="82 40"
-                        />
-                      </motion.svg>
-                      <motion.svg
-                        viewBox="0 0 48 48"
-                        className="absolute inset-0 w-[46px] h-[46px]"
-                        animate={{ rotate: -360 }}
-                        transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
-                      >
-                        <circle
-                          cx="24"
-                          cy="24"
-                          r="12"
-                          fill="none"
-                          stroke={isDark ? 'rgba(255,255,255,0.35)' : 'rgba(17,18,20,0.45)'}
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeDasharray="24 52"
-                        />
-                      </motion.svg>
-                    </div>
 
-                    <div className="min-w-0">
-                      <div className="text-[17px] font-bold tracking-[-0.015em]">Working...</div>
-                      <div
-                        className={`text-[12.5px] mt-0.5 ${
-                          isDark ? 'text-white/70' : 'text-[#202225]/70'
-                        }`}
-                      >
-                        Confirming {pkg.amount.toLocaleString()} Robux
+                      <div className="flex items-center gap-5">
+                        <div className="relative w-[48px] h-[48px] shrink-0 flex items-center justify-center">
+                          <motion.svg
+                            viewBox="0 0 48 48"
+                            className="w-[46px] h-[46px]"
+                            animate={{ rotate: 360 }}
+                            transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
+                          >
+                            <circle
+                              cx="24"
+                              cy="24"
+                              r="19"
+                              fill="none"
+                              stroke={isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,18,20,0.12)'}
+                              strokeWidth="4.2"
+                            />
+                            <circle
+                              cx="24"
+                              cy="24"
+                              r="19"
+                              fill="none"
+                              stroke={isDark ? '#0B0C0E' : '#111214'}
+                              strokeWidth="4.4"
+                              strokeLinecap="round"
+                              strokeDasharray="82 40"
+                            />
+                          </motion.svg>
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="text-[17px] font-bold tracking-[-0.015em]">Working...</div>
+                          <div
+                            className={`text-[12.5px] mt-0.5 ${
+                              isDark ? 'text-white/70' : 'text-[#202225]/70'
+                            }`}
+                          >
+                            Confirming {pkg.amount.toLocaleString()} Robux
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-
-                  <motion.div
-                    aria-hidden="true"
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{ duration: 3, ease: 'linear' }}
-                    style={{ transformOrigin: 'left' }}
-                    className={`absolute bottom-0 left-0 right-0 h-[3px] ${
-                      isDark ? 'bg-black/75' : 'bg-[#111214]/80'
-                    }`}
-                  />
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="quick-pay-working-classic"
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`w-full max-w-[330px] rounded-[4px] px-6 py-5 shadow-[0_8px_28px_rgba(0,0,0,0.26)] flex items-center gap-4 ${
-                    isDark ? 'bg-[#171B24] text-[#D1D5DB]' : 'bg-white text-[#606266]'
-                  }`}
-                >
-                  <motion.svg
-                    viewBox="0 0 40 40"
-                    className="w-[34px] h-[34px] shrink-0"
-                    animate={{ rotate: 360 }}
-                    transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }}
-                  >
-                    <circle
-                      cx="20"
-                      cy="20"
-                      r="15"
-                      fill="none"
-                      stroke="#1D8576"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      strokeDasharray="66 32"
-                    />
-                  </motion.svg>
-                  <span className="text-[15.5px] font-normal tracking-[-0.005em]">Working...</span>
-                </motion.div>
-              ))}
-
-            {/* STEP 3: Purchase Successful Modal */}
-            {step === 'success' &&
-              (uiStyle === 'glass' ? (
-                <motion.div
-                  key="quick-pay-success-glass"
-                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
-                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`relative w-full max-w-[390px] rounded-[16px] border px-6 py-5 overflow-hidden backdrop-blur-2xl ${
-                    isDark
-                      ? 'bg-[#111520]/58 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'bg-white/58 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                  }`}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/90 to-transparent pointer-events-none"
-                  />
-
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-[38px] h-[38px] rounded-full bg-[#2558FF]/15 border border-[#2558FF]/35 flex items-center justify-center shrink-0 mt-0.5">
-                      <Check className="w-[19px] h-[19px] text-[#2558FF]" strokeWidth={2.6} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[15.5px] font-semibold leading-snug">
-                        Purchase successful, your product will be delivered shortly.
-                      </p>
-                      <div
-                        className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
-                          isDark ? 'bg-white/10 text-white' : 'bg-black/6 text-[#111214]'
-                        }`}
-                      >
-                        <RobuxCoinIcon
-                          className={`w-[14px] h-[14px] ${isDark ? 'brightness-0 invert' : ''}`}
-                        />
-                        <span>+{pkg.amount.toLocaleString()} Robux</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => onConfirm(pkg)}
-                      className="w-full sm:w-auto min-w-[118px] h-[40px] px-7 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_6px_18px_rgba(37,88,255,0.34)] transition-colors cursor-pointer"
-                    >
-                      Okay
-                    </button>
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="quick-pay-success-classic"
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`w-full max-w-[320px] rounded-[4px] px-6 pt-5 pb-4 shadow-[0_8px_28px_rgba(0,0,0,0.26)] ${
-                    isDark ? 'bg-[#171B24] text-[#F3F4F6]' : 'bg-white text-[#202225]'
-                  }`}
-                >
-                  <p className="text-[15px] leading-[1.45] font-normal">
-                    Purchase successful, your product will be delivered shortly.
-                  </p>
-
-                  <div className="mt-5 flex justify-start">
-                    <button
-                      type="button"
-                      onClick={() => onConfirm(pkg)}
-                      className={`px-1 py-1 text-[14.5px] font-bold tracking-[0.01em] transition-opacity hover:opacity-75 cursor-pointer ${
-                        isDark ? 'text-white' : 'text-[#202225]'
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="quick-pay-working-classic"
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.16 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`w-full max-w-[330px] rounded-[4px] px-6 py-5 shadow-[0_8px_28px_rgba(0,0,0,0.26)] flex items-center gap-4 ${
+                        isDark ? 'bg-[#171B24] text-[#D1D5DB]' : 'bg-white text-[#606266]'
                       }`}
                     >
-                      OK
+                      <motion.svg
+                        viewBox="0 0 40 40"
+                        className="w-[34px] h-[34px] shrink-0"
+                        animate={{ rotate: 360 }}
+                        transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }}
+                      >
+                        <circle
+                          cx="20"
+                          cy="20"
+                          r="15"
+                          fill="none"
+                          stroke="#1D8576"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeDasharray="66 32"
+                        />
+                      </motion.svg>
+                      <span className="text-[15.5px] font-normal tracking-[-0.005em]">
+                        Working...
+                      </span>
+                    </motion.div>
+                  ))}
+
+                {step === 'success' &&
+                  (uiStyle === 'glass' ? (
+                    <motion.div
+                      key="quick-pay-success-glass"
+                      initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`relative w-full max-w-[390px] rounded-[16px] border px-6 py-5 overflow-hidden backdrop-blur-2xl ${
+                        isDark
+                          ? 'bg-[#111520]/58 border-white/15 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                          : 'bg-white/58 border-white/80 text-[#111214] shadow-[0_24px_64px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-[38px] h-[38px] rounded-full bg-[#2558FF]/15 border border-[#2558FF]/35 flex items-center justify-center shrink-0 mt-0.5">
+                          <Check className="w-[19px] h-[19px] text-[#2558FF]" strokeWidth={2.6} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[15.5px] font-semibold leading-snug">
+                            Purchase successful, your product will be delivered shortly.
+                          </p>
+                          <div
+                            className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
+                              isDark ? 'bg-white/10 text-white' : 'bg-black/6 text-[#111214]'
+                            }`}
+                          >
+                            <RobuxCoinIcon
+                              className={`w-[14px] h-[14px] ${isDark ? 'brightness-0 invert' : ''}`}
+                            />
+                            <span>+{pkg.amount.toLocaleString()} Robux</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-5 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleSuccessOk}
+                          className="w-full sm:w-auto min-w-[118px] h-[40px] px-7 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_6px_18px_rgba(37,88,255,0.34)] transition-colors cursor-pointer"
+                        >
+                          Okay
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="quick-pay-success-classic"
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.16 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`w-full max-w-[320px] rounded-[4px] px-6 pt-5 pb-4 shadow-[0_8px_28px_rgba(0,0,0,0.26)] ${
+                        isDark ? 'bg-[#171B24] text-[#F3F4F6]' : 'bg-white text-[#202225]'
+                      }`}
+                    >
+                      <p className="text-[15px] leading-[1.45] font-normal">
+                        Purchase successful, your product will be delivered shortly.
+                      </p>
+
+                      <div className="mt-5 flex justify-start">
+                        <button
+                          type="button"
+                          onClick={handleSuccessOk}
+                          className={`px-1 py-1 text-[14.5px] font-bold tracking-[0.01em] transition-opacity hover:opacity-75 cursor-pointer ${
+                            isDark ? 'text-white' : 'text-[#202225]'
+                          }`}
+                        >
+                          OK
+                        </button>
+                      </div>
+                    </motion.div>
+                  ))}
+
+                {step === 'warning' && (
+                  <motion.div
+                    key="quick-pay-warning-notice"
+                    initial={{ opacity: 0, scale: 0.94, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 6 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-[360px] rounded-[14px] bg-white border border-[#E5E7EB] px-6 py-7 shadow-[0_24px_60px_rgba(0,0,0,0.28)] flex flex-col items-center text-center text-[#111214]"
+                  >
+                    {/* Pure black outline warning triangle with exclamation mark (no color fill) */}
+                    <AlertTriangle
+                      className="w-[54px] h-[54px] text-black mb-4"
+                      strokeWidth={1.85}
+                      fill="none"
+                    />
+
+                    <p className="text-[15px] font-semibold leading-snug text-[#111214] mb-5">
+                      If this wasn&rsquo;t you making this purchase, check your email
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleWarningDone}
+                      className="w-full h-[42px] rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[15px] font-bold transition-colors cursor-pointer"
+                    >
+                      Okay!
                     </button>
-                  </div>
-                </motion.div>
-              ))}
-          </AnimatePresence>
-        </motion.div>
+
+                    <p className="mt-3 text-[12.5px] text-[#606266]">
+                      email could be found in spam.
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </>
       )}
     </AnimatePresence>
   );

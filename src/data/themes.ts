@@ -29,6 +29,8 @@ export type GiftBundleOptionStyle = 'direct' | 'choose-option';
 
 export type SendRobuxFlowStyle = 'standard' | 'pls-donate';
 
+export type ProfilePresenceStatus = 'online' | 'in-game' | 'studio';
+
 export type BonusBannerId =
   | 'adopt-me'
   | 'ink-game'

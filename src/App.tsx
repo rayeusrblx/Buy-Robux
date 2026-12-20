@@ -49,6 +49,7 @@ import { GiftItemModal } from './components/GiftItemModal';
 import { CreateHubView } from './components/CreateHubView';
 import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchView';
 import { TransactionsView } from './components/TransactionsView';
+import { ProfileView } from './components/ProfileView';
 import {
   BONUS_BANNER_PRESETS,
   BonusBannerId,
@@ -59,6 +60,7 @@ import {
   GiftBundleOptionStyle,
   GiftButtonColor,
   PageBgTheme,
+  ProfilePresenceStatus,
   SendProcessingStyle,
   SendRobuxFlowStyle,
   SidebarProfileStyle,
@@ -165,6 +167,9 @@ export default function App() {
   const [buyRobuxUiStyle, setBuyRobuxUiStyle] = useState<BuyRobuxUiStyle>('classic');
   const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
   const [transactionsViewOpen, setTransactionsViewOpen] = useState<boolean>(false);
+  const [profileViewOpen, setProfileViewOpen] = useState<boolean>(false);
+  const [profilePresenceStatus, setProfilePresenceStatus] = useState<ProfilePresenceStatus>('online');
+  const [profileBioOverride, setProfileBioOverride] = useState<string | null>(null);
   const [incomingRobux, setIncomingRobux] = useState<number>(0);
   const [outgoingRobux, setOutgoingRobux] = useState<number>(0);
   const [featuredBundle, setFeaturedBundle] = useState<FeaturedBundleId>('korblox-deathspeaker');
@@ -751,6 +756,10 @@ export default function App() {
     setActiveSidebarNav(id);
     setPeopleSearchQuery(null);
     setTransactionsViewOpen(false);
+    setProfileViewOpen(id === 'profile');
+    if (id === 'profile') {
+      return;
+    }
     if (id === 'friends') {
       setFriendsModalOpen(true);
     } else if (id === 'roblox-plus') {
@@ -800,6 +809,7 @@ export default function App() {
       setDisplayName(data.displayName);
       setUsername(data.username);
       setVerifiedBadge(data.hasVerifiedBadge);
+      setProfileBioOverride(null);
       if (data.avatarUrl) {
         setAvatarUrl(data.avatarUrl);
       }
@@ -947,12 +957,25 @@ export default function App() {
         <RobloxLoginScreen
           audioLocked={loginAudioLocked}
           onUnlockAudioAttempt={playLoginIntroAudio}
+          onSkipAudio={() => {
+            const video = unlockIntroVideoRef.current;
+            if (video) {
+              video.pause();
+              try {
+                video.currentTime = 0;
+              } catch {
+                // Ignore seek errors before metadata loads
+              }
+            }
+            setLoginAudioLocked(false);
+          }}
           onLoginSuccess={(user: LoggedInRobloxUser) => {
             const nextAvatar = user.avatarUrl || '/assets/ui/flanguh-pfp.png';
             setDisplayName(user.displayName);
             setUsername(user.username);
             setVerifiedBadge(user.hasVerifiedBadge);
             setAvatarUrl(nextAvatar);
+            setProfileBioOverride(null);
             setSavedAccounts([
               {
                 id: 'acc-primary',
@@ -967,6 +990,7 @@ export default function App() {
             setSidebarProfileStyle('detailed');
             setPeopleSearchQuery(null);
             setTransactionsViewOpen(false);
+            setProfileViewOpen(false);
             setActiveTopTab('Robux');
             setActiveSidebarNav('roblox-plus');
             setLoginAudioLocked(false);
@@ -997,10 +1021,17 @@ export default function App() {
         onSelectTopTab={(tab) => {
           setPeopleSearchQuery(null);
           setTransactionsViewOpen(false);
+          setProfileViewOpen(false);
           setActiveTopTab(tab);
           if (tab !== 'Robux') {
             showToast(`Viewing ${tab}`);
           }
+        }}
+        onOpenProfile={() => {
+          setPeopleSearchQuery(null);
+          setTransactionsViewOpen(false);
+          setProfileViewOpen(true);
+          setActiveSidebarNav('profile');
         }}
         robuxBalance={robuxBalance}
         compactBalance={compactBalance}
@@ -1018,10 +1049,12 @@ export default function App() {
           if (action === 'buy-robux') {
             setPeopleSearchQuery(null);
             setTransactionsViewOpen(false);
+            setProfileViewOpen(false);
             setActiveTopTab('Robux');
             setActiveSidebarNav('roblox-plus');
           } else if (action === 'transactions') {
             setPeopleSearchQuery(null);
+            setProfileViewOpen(false);
             setTransactionsViewOpen(true);
           } else if (action === 'redeem-codes') {
             setInfoModalMode('redeem-codes');
@@ -1046,6 +1079,7 @@ export default function App() {
         uiDesignMode={uiDesignMode}
         onSearchCategory={(category: SearchCategory, q: string) => {
           setTransactionsViewOpen(false);
+          setProfileViewOpen(false);
           setMobileSidebarOpen(false);
           if (category === 'people' || category === 'communities') {
             setPeopleSearchQuery(q);
@@ -1151,7 +1185,7 @@ export default function App() {
           }`}
         >
           {/* Floating Top-Right Robux Balance & Send Pill (Robux/Plus page only) */}
-          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && (
+          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && !profileViewOpen && (
             <div
               className={`flex w-fit ml-auto mr-3 mt-3 ${
                 deviceMode === 'mobile'
@@ -1416,6 +1450,7 @@ export default function App() {
               onNavigateToBuyRobux={() => {
                 setPeopleSearchQuery(null);
                 setTransactionsViewOpen(false);
+                setProfileViewOpen(false);
                 setActiveTopTab('Robux');
                 setActiveSidebarNav('roblox-plus');
               }}
@@ -1430,9 +1465,29 @@ export default function App() {
               colorTheme={colorTheme}
               onBuyRobuxClick={() => {
                 setTransactionsViewOpen(false);
+                setProfileViewOpen(false);
                 setActiveTopTab('Robux');
                 setActiveSidebarNav('roblox-plus');
               }}
+              onFooterLinkClick={(label) => {
+                if (label === 'Buy Gift Cards') {
+                  setInfoModalMode('redeem-codes');
+                } else if (label === 'Help') {
+                  setInfoModalMode('help-safety');
+                }
+              }}
+            />
+          ) : profileViewOpen ? (
+            <ProfileView
+              displayName={displayName}
+              username={username}
+              avatarUrl={avatarUrl}
+              verifiedBadge={verifiedBadge}
+              robloxPlusBadge={robloxPlusBadge}
+              presenceStatus={profilePresenceStatus}
+              bioOverride={profileBioOverride}
+              onSaveBio={(nextBio) => setProfileBioOverride(nextBio)}
+              colorTheme={colorTheme}
               onFooterLinkClick={(label) => {
                 if (label === 'Buy Gift Cards') {
                   setInfoModalMode('redeem-codes');
@@ -1670,6 +1725,10 @@ export default function App() {
         colorTheme={colorTheme}
         uiStyle={buyRobuxUiStyle}
         onClose={() => setSelectedPackage(null)}
+        onCreditPackage={(pkg) => {
+          setRobuxBalance((prev) => prev + pkg.amount);
+          setIncomingRobux((prev) => prev + pkg.amount);
+        }}
         onConfirm={(pkg) => {
           setRobuxBalance((prev) => prev + pkg.amount);
           setIncomingRobux((prev) => prev + pkg.amount);
@@ -1796,6 +1855,12 @@ export default function App() {
           setRobloxPlusBadge(val);
           showToast(val ? 'Roblox Plus badge enabled.' : 'Roblox Plus badge hidden.');
         }}
+        profilePresenceStatus={profilePresenceStatus}
+        onChangeProfilePresenceStatus={(status) => {
+          setProfilePresenceStatus(status);
+          const label = status === 'in-game' ? 'In Game' : status === 'studio' ? 'Studio' : 'Online';
+          showToast(`Profile status set to ${label}.`);
+        }}
         onChangeTheme={(theme) => {
           setColorTheme(theme);
           showToast(`Switched to ${theme === 'dark' ? 'Dark' : 'Light'} theme.`);
@@ -1869,6 +1934,7 @@ export default function App() {
         onChangeOutgoingRobux={(val) => setOutgoingRobux(val)}
         onOpenTransactionsPage={() => {
           setPeopleSearchQuery(null);
+          setProfileViewOpen(false);
           setTransactionsViewOpen(true);
         }}
         featuredBundle={featuredBundle}
@@ -1876,6 +1942,7 @@ export default function App() {
         onOpenMarketplacePage={() => {
           setPeopleSearchQuery(null);
           setTransactionsViewOpen(false);
+          setProfileViewOpen(false);
           setActiveTopTab('Marketplace');
         }}
         deviceMode={deviceMode}
@@ -1946,6 +2013,7 @@ export default function App() {
           setAvatarUrl(nextAcc.avatarUrl);
           setVerifiedBadge(nextAcc.hasVerifiedBadge);
           setRobloxPlusBadge(nextAcc.hasRobloxPlus);
+          setProfileBioOverride(null);
         }}
         onAddAccount={async (query) => {
           try {

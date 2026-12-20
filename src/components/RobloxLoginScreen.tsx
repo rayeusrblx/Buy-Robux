@@ -13,6 +13,7 @@ export interface LoggedInRobloxUser {
 interface RobloxLoginScreenProps {
   audioLocked: boolean;
   onUnlockAudioAttempt?: () => void;
+  onSkipAudio?: () => void;
   onLoginSuccess: (user: LoggedInRobloxUser) => void;
 }
 
@@ -47,6 +48,7 @@ const COLLAGE_TILES = [
 export function RobloxLoginScreen({
   audioLocked,
   onUnlockAudioAttempt,
+  onSkipAudio,
   onLoginSuccess,
 }: RobloxLoginScreenProps) {
   const [usernameInput, setUsernameInput] = useState('');
@@ -240,13 +242,22 @@ export function RobloxLoginScreen({
         </div>
       </main>
 
-      {/* Transparent Interaction Lock While Intro Audio Plays */}
+      {/* Transparent Interaction Lock While Intro Audio Plays + Blue Skip Button */}
       {audioLocked && (
-        <div
-          onPointerDown={() => onUnlockAudioAttempt?.()}
-          className="fixed inset-0 z-50 bg-transparent cursor-wait"
-          aria-hidden="true"
-        />
+        <>
+          <div
+            onPointerDown={() => onUnlockAudioAttempt?.()}
+            className="fixed inset-0 z-50 bg-transparent cursor-wait"
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={() => onSkipAudio?.()}
+            className="fixed bottom-5 right-5 z-[60] h-[40px] px-6 rounded-[10px] bg-[#2558FF] hover:bg-[#1E4BE0] active:bg-[#193FC0] text-white text-[14.5px] font-bold shadow-[0_10px_28px_rgba(37,88,255,0.45)] transition-colors cursor-pointer"
+          >
+            Skip
+          </button>
+        </>
       )}
     </div>
   );

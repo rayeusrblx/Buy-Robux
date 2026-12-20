@@ -44,11 +44,13 @@ import {
   GiftButtonColor,
   PAGE_BG_PRESETS,
   PageBgTheme,
+  ProfilePresenceStatus,
   SendProcessingStyle,
   SendRobuxFlowStyle,
   SidebarProfileStyle,
   UiDesignMode,
 } from '../data/themes';
+import { ProfilePresenceIcon } from './ProfileView';
 import {
   AccessKeyItem,
   formatRemainingDuration,
@@ -112,6 +114,8 @@ export interface AdminPanelModalProps {
   }) => void;
   onToggleVerified: (val: boolean) => void;
   onToggleRobloxPlusBadge: (val: boolean) => void;
+  profilePresenceStatus: ProfilePresenceStatus;
+  onChangeProfilePresenceStatus: (status: ProfilePresenceStatus) => void;
   onChangeTheme: (theme: 'light' | 'dark') => void;
   onToggleCompactBalance: (val: boolean) => void;
   onSyncFromRoblox: (query: string) => Promise<void>;
@@ -327,6 +331,8 @@ export function AdminPanelModal({
   onSaveAccount,
   onToggleVerified,
   onToggleRobloxPlusBadge,
+  profilePresenceStatus,
+  onChangeProfilePresenceStatus,
   onChangeTheme,
   onToggleCompactBalance,
   onSyncFromRoblox,
@@ -850,6 +856,57 @@ export function AdminPanelModal({
                       onChange={onToggleRobloxPlusBadge}
                       label="Toggle Roblox Plus Badge"
                     />
+                  </div>
+
+                  {/* Profile Status (Online / In Game / Studio) */}
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <div className="text-[13.5px] font-bold">Profile Status</div>
+                      <div
+                        className={`text-[12px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Choose the status dot shown next to your profile picture
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      {(
+                        [
+                          { id: 'online', label: 'Online' },
+                          { id: 'in-game', label: 'In Game' },
+                          { id: 'studio', label: 'Studio' },
+                        ] as { id: ProfilePresenceStatus; label: string }[]
+                      ).map((opt) => {
+                        const selected = profilePresenceStatus === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeProfilePresenceStatus(opt.id)}
+                            className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-[10px] border text-left transition-colors cursor-pointer ${
+                              selected
+                                ? isDark
+                                  ? 'bg-[#1D2842] border-[#335FFF] text-white'
+                                  : 'bg-[#EEF3FF] border-[#335FFF] text-[#202225]'
+                                : isDark
+                                  ? 'bg-[#171B24] border-[#2A3142] text-[#E5E7EB] hover:bg-[#1E2431]'
+                                  : 'bg-[#F8F9FB] border-[#E2E4EA] text-[#202225] hover:bg-[#F0F2F5]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <ProfilePresenceIcon status={opt.id} size="sm" />
+                              <span className="text-[13px] font-semibold">{opt.label}</span>
+                            </span>
+                            {selected && (
+                              <span className="w-[18px] h-[18px] rounded-full bg-[#335FFF] text-white flex items-center justify-center shrink-0">
+                                <Check className="w-[11px] h-[11px]" strokeWidth={3} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Color Theme */}

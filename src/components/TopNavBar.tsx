@@ -50,6 +50,7 @@ interface TopNavBarProps {
   onToggleMobileSidebar?: () => void;
   deviceMode?: DevicePreviewMode;
   uiDesignMode?: UiDesignMode;
+  onOpenProfile?: () => void;
 }
 
 const TOP_LINKS: TopTab[] = ['Charts', 'Marketplace', 'Create', 'Robux'];
@@ -93,6 +94,7 @@ export function TopNavBar({
   onToggleMobileSidebar,
   deviceMode = 'pc',
   uiDesignMode = 'normal',
+  onOpenProfile,
 }: TopNavBarProps) {
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -509,7 +511,7 @@ export function TopNavBar({
         </button>
         <button
           type="button"
-          onClick={() => onSelectTopTab('Robux')}
+          onClick={() => (onOpenProfile ? onOpenProfile() : onSelectTopTab('Robux'))}
           className={`${
             isForceMobile || isForceIpad ? 'hidden' : 'hidden lg:inline-flex'
           } items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer`}

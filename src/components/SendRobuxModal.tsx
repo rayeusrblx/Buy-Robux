@@ -1076,12 +1076,16 @@ export function SendRobuxModal({
                         ? 'border-[#16A34A]'
                         : isDark
                           ? 'border-white'
-                          : 'border-[#202225] bg-[#202225]'
+                          : 'border-[#202225]'
                     }`}
                   >
                     <Check
                       className={`w-[22px] h-[22px] ${
-                        tickColor === 'green' ? 'text-[#16A34A]' : 'text-white'
+                        tickColor === 'green'
+                          ? 'text-[#16A34A]'
+                          : isDark
+                            ? 'text-white'
+                            : 'text-[#202225]'
                       }`}
                       strokeWidth={3.2}
                     />

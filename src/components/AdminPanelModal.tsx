@@ -12,6 +12,7 @@ import {
   GripHorizontal,
   HelpCircle,
   Hexagon,
+  Image as ImageIcon,
   KeyRound,
   LayoutGrid,
   LayoutTemplate,
@@ -27,8 +28,11 @@ import {
   Sparkles,
   Tablet,
   Terminal,
+  Trash2,
+  Unlock,
   User,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
@@ -51,6 +55,7 @@ import {
   UiDesignMode,
 } from '../data/themes';
 import { ProfilePresenceIcon } from './ProfileView';
+import { TiktokOverlayItem, TiktokOverlayType } from './TiktokOverlayLayer';
 import {
   AccessKeyItem,
   formatRemainingDuration,
@@ -68,7 +73,8 @@ export type AdminTabId =
   | 'transactions'
   | 'marketplace'
   | 'devices'
-  | 'notifications-banners';
+  | 'notifications-banners'
+  | 'tiktok';
 
 export type AdminPanelMode = 'normal' | 'breakup';
 
@@ -174,6 +180,16 @@ export interface AdminPanelModalProps {
   accessKeys: AccessKeyItem[];
   activeAccessKey: AccessKeyItem | null;
   onLockWebsite: () => void;
+  tiktokItems: TiktokOverlayItem[];
+  tiktokLocked: boolean;
+  onToggleTiktokLocked: (locked: boolean) => void;
+  onAddTiktokItem: (
+    type: TiktokOverlayType,
+    payload: { text?: string; imageUrl?: string }
+  ) => void;
+  onUpdateTiktokItem: (id: string, patch: Partial<TiktokOverlayItem>) => void;
+  onRemoveTiktokItem: (id: string) => void;
+  onClearTiktokItems: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -199,6 +215,12 @@ const ADMIN_TABS: {
     label: 'Notifications & Banners',
     shortLabel: 'Banners',
     icon: Bell,
+  },
+  {
+    id: 'tiktok',
+    label: 'Tiktok',
+    shortLabel: 'Tiktok',
+    icon: Video,
   },
 ];
 
@@ -243,6 +265,7 @@ function createAllOpenMiniTabs(): Record<AdminTabId, boolean> {
     marketplace: true,
     devices: true,
     'notifications-banners': true,
+    tiktok: true,
   };
 }
 
@@ -391,9 +414,18 @@ export function AdminPanelModal({
   accessKeys,
   activeAccessKey,
   onLockWebsite,
+  tiktokItems,
+  tiktokLocked,
+  onToggleTiktokLocked,
+  onAddTiktokItem,
+  onUpdateTiktokItem,
+  onRemoveTiktokItem,
+  onClearTiktokItems,
   onShowToast,
 }: AdminPanelModalProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('account');
+  const [draftTiktokText, setDraftTiktokText] = useState<string>('');
+  const tiktokFileInputRef = useRef<HTMLInputElement | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [openMiniTabs, setOpenMiniTabs] = useState<Record<AdminTabId, boolean>>(
     createAllOpenMiniTabs
@@ -4277,6 +4309,299 @@ export function AdminPanelModal({
                       Preview Banner
                     </button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {tabId === 'tiktok' && (
+              <div className="space-y-4">
+                {/* Lock / Unlock Header Card */}
+                <div
+                  className={`rounded-[12px] border p-4 flex items-center justify-between gap-3 flex-wrap ${
+                    tiktokLocked
+                      ? isDark
+                        ? 'bg-[#2A1F14] border-[#F59E0B]/40'
+                        : 'bg-[#FFFBEB] border-[#FDE68A]'
+                      : isDark
+                        ? 'bg-[#141821] border-[#262B38]'
+                        : 'bg-[#f8f9fb] border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold flex items-center gap-2">
+                      {tiktokLocked ? (
+                        <Lock className="w-[15px] h-[15px] text-[#F59E0B]" />
+                      ) : (
+                        <Unlock className="w-[15px] h-[15px] text-[#2558FF]" />
+                      )}
+                      <span>{tiktokLocked ? 'Overlays Locked' : 'Overlays Unlocked'}</span>
+                    </div>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      {tiktokLocked
+                        ? 'Dragging and resizing are disabled until you unlock.'
+                        : 'Close Settings to drag and resize items on screen.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !tiktokLocked;
+                      onToggleTiktokLocked(next);
+                      onShowToast(
+                        next
+                          ? 'TikTok overlays locked.'
+                          : 'TikTok overlays unlocked — drag or resize freely.'
+                      );
+                    }}
+                    className={`px-4 h-[36px] rounded-[9px] text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                      tiktokLocked
+                        ? 'bg-[#F59E0B] hover:bg-[#D97706] text-white'
+                        : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white'
+                    }`}
+                  >
+                    {tiktokLocked ? (
+                      <>
+                        <Unlock className="w-[14px] h-[14px]" />
+                        <span>Unlock</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-[14px] h-[14px]" />
+                        <span>Lock</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Add Text / Image Controls */}
+                <div
+                  className={`rounded-[12px] border p-4 space-y-3 ${
+                    isDark ? 'bg-[#141821] border-[#262B38]' : 'bg-[#f8f9fb] border-[#e6e7ec]'
+                  }`}
+                >
+                  <div
+                    className={`text-[11px] font-bold tracking-[0.06em] uppercase ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                    }`}
+                  >
+                    ADD OVERLAY
+                  </div>
+
+                  <input
+                    type="text"
+                    value={draftTiktokText}
+                    onChange={(e) => setDraftTiktokText(e.target.value)}
+                    placeholder="Type text for TikTok overlay..."
+                    className={`w-full h-[38px] rounded-[9px] border px-3 text-[13px] focus:outline-none focus:border-[#2558FF] ${
+                      isDark
+                        ? 'bg-[#171B24] border-[#2A3142] text-white placeholder-[#6B7280]'
+                        : 'bg-white border-[#d6d9e2] text-[#202225] placeholder-[#8e9297]'
+                    }`}
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = draftTiktokText.trim() || 'POV: Sending Robux';
+                        onAddTiktokItem('outlined-text', { text: txt });
+                        setDraftTiktokText('');
+                        onShowToast('Added outlined text — close Settings to drag or resize.');
+                      }}
+                      className={`h-[44px] rounded-[10px] border px-3 flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#1D2330] border-[#2E364A] hover:bg-[#252D3E]'
+                          : 'bg-[#E9ECF2] border-[#D4D8E1] hover:bg-[#DCE0E8]'
+                      }`}
+                    >
+                      <span
+                        style={{
+                          WebkitTextStroke: '3px #000000',
+                          paintOrder: 'stroke fill',
+                        }}
+                        className="text-[14px] font-extrabold text-white"
+                      >
+                        Aa
+                      </span>
+                      <span className="text-[12.5px] font-bold">White Outline Text</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = draftTiktokText.trim() || 'Watch till the end!';
+                        onAddTiktokItem('box-text', { text: txt });
+                        setDraftTiktokText('');
+                        onShowToast('Added black box text — close Settings to drag or resize.');
+                      }}
+                      className={`h-[44px] rounded-[10px] border px-3 flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-[#1D2330] border-[#2E364A] hover:bg-[#252D3E]'
+                          : 'bg-white border-[#d6d9e2] hover:bg-[#f2f4f7]'
+                      }`}
+                    >
+                      <span className="px-2 py-0.5 rounded-[5px] bg-black/65 text-white text-[12px] font-bold">
+                        Aa
+                      </span>
+                      <span className="text-[12.5px] font-bold">Black Box Text</span>
+                    </button>
+                  </div>
+
+                  <input
+                    ref={tiktokFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          onAddTiktokItem('image', { imageUrl: reader.result });
+                          onShowToast('Image added — close Settings to drag or resize.');
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => tiktokFileInputRef.current?.click()}
+                    className={`w-full h-[40px] rounded-[10px] border border-dashed flex items-center justify-center gap-2 text-[13px] font-bold transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-[#171B24] border-[#3B4459] hover:bg-[#1E2431] text-white'
+                        : 'bg-white border-[#c2c7d1] hover:bg-[#f2f4f7] text-[#202225]'
+                    }`}
+                  >
+                    <ImageIcon className="w-[16px] h-[16px]" />
+                    <span>Upload Image</span>
+                  </button>
+                </div>
+
+                {/* Active Layers */}
+                <div
+                  className={`rounded-[12px] border p-4 space-y-3 ${
+                    isDark ? 'bg-[#141821] border-[#262B38]' : 'bg-[#f8f9fb] border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`text-[11px] font-bold tracking-[0.06em] uppercase ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      ACTIVE ITEMS ({tiktokItems.length})
+                    </div>
+                    {tiktokItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearTiktokItems}
+                        className="text-[11.5px] font-bold text-[#EF4444] hover:underline cursor-pointer"
+                      >
+                        Clear All
+                      </button>
+                    )}
+                  </div>
+
+                  {tiktokItems.length === 0 ? (
+                    <p
+                      className={`text-[12.5px] py-2 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      No TikTok overlays added yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {tiktokItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`rounded-[10px] border p-3 space-y-2 ${
+                            isDark
+                              ? 'bg-[#171B24] border-[#2A3142]'
+                              : 'bg-white border-[#e2e4ea]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-bold truncate">
+                              {item.type === 'outlined-text'
+                                ? 'White Outline Text'
+                                : item.type === 'box-text'
+                                  ? 'Black Box Text'
+                                  : 'Uploaded Image'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveTiktokItem(item.id)}
+                              aria-label="Delete item"
+                              className="p-1 rounded-[6px] text-[#EF4444] hover:bg-[#EF4444]/10 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-[14px] h-[14px]" />
+                            </button>
+                          </div>
+
+                          {item.type !== 'image' && (
+                            <input
+                              type="text"
+                              value={item.text ?? ''}
+                              onChange={(e) =>
+                                onUpdateTiktokItem(item.id, { text: e.target.value })
+                              }
+                              aria-label="Edit overlay text"
+                              className={`w-full h-[32px] rounded-[7px] border px-2.5 text-[12.5px] focus:outline-none focus:border-[#2558FF] ${
+                                isDark
+                                  ? 'bg-[#11151E] border-[#2A3142] text-white'
+                                  : 'bg-[#f8f9fb] border-[#d6d9e2] text-[#202225]'
+                              }`}
+                            />
+                          )}
+
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`text-[11.5px] font-semibold shrink-0 ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              Size
+                            </span>
+                            <input
+                              type="range"
+                              disabled={tiktokLocked}
+                              min={item.type === 'image' ? 48 : item.type === 'box-text' ? 120 : 14}
+                              max={item.type === 'image' ? 720 : item.type === 'box-text' ? 560 : 110}
+                              value={item.type === 'outlined-text' ? item.fontSize : item.width}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if (item.type === 'outlined-text') {
+                                  onUpdateTiktokItem(item.id, { fontSize: val });
+                                } else if (item.type === 'box-text') {
+                                  const ratio = val / Math.max(120, item.width);
+                                  const nextFont = Math.max(
+                                    12,
+                                    Math.min(56, Math.round(item.fontSize * ratio))
+                                  );
+                                  onUpdateTiktokItem(item.id, { width: val, fontSize: nextFont });
+                                } else {
+                                  onUpdateTiktokItem(item.id, { width: val });
+                                }
+                              }}
+                              className="flex-1 accent-[#2558FF] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            />
+                            <span className="text-[11.5px] font-bold tabular-nums w-[38px] text-right">
+                              {item.type === 'outlined-text' ? `${item.fontSize}px` : `${item.width}px`}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

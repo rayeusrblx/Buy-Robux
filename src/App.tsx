@@ -51,6 +51,11 @@ import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchVie
 import { TransactionsView } from './components/TransactionsView';
 import { ProfileView } from './components/ProfileView';
 import {
+  TiktokOverlayItem,
+  TiktokOverlayLayer,
+  TiktokOverlayType,
+} from './components/TiktokOverlayLayer';
+import {
   BONUS_BANNER_PRESETS,
   BonusBannerId,
   BuyRobuxUiStyle,
@@ -170,6 +175,8 @@ export default function App() {
   const [profileViewOpen, setProfileViewOpen] = useState<boolean>(false);
   const [profilePresenceStatus, setProfilePresenceStatus] = useState<ProfilePresenceStatus>('online');
   const [profileBioOverride, setProfileBioOverride] = useState<string | null>(null);
+  const [tiktokItems, setTiktokItems] = useState<TiktokOverlayItem[]>([]);
+  const [tiktokLocked, setTiktokLocked] = useState<boolean>(false);
   const [incomingRobux, setIncomingRobux] = useState<number>(0);
   const [outgoingRobux, setOutgoingRobux] = useState<number>(0);
   const [featuredBundle, setFeaturedBundle] = useState<FeaturedBundleId>('korblox-deathspeaker');
@@ -1972,7 +1979,53 @@ export default function App() {
           setUnlockedAccessKey(null);
           setLockNotice(null);
         }}
+        tiktokItems={tiktokItems}
+        tiktokLocked={tiktokLocked}
+        onToggleTiktokLocked={(locked) => setTiktokLocked(locked)}
+        onAddTiktokItem={(type: TiktokOverlayType, payload) => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 900;
+          const vh = typeof window !== 'undefined' ? window.innerHeight : 700;
+          const offset = (tiktokItems.length % 5) * 18;
+          const defaultWidth = type === 'image' ? 220 : type === 'box-text' ? 260 : 280;
+          const defaultFontSize = type === 'outlined-text' ? 32 : type === 'box-text' ? 20 : 20;
+          const newItem: TiktokOverlayItem = {
+            id: `tt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type,
+            text: payload.text,
+            imageUrl: payload.imageUrl,
+            x: Math.max(20, Math.round(vw / 2 - defaultWidth / 2 + offset)),
+            y: Math.max(60, Math.round(vh / 2 - 40 + offset)),
+            width: defaultWidth,
+            fontSize: defaultFontSize,
+          };
+          setTiktokItems((prev) => [...prev, newItem]);
+        }}
+        onUpdateTiktokItem={(id, patch) => {
+          setTiktokItems((prev) =>
+            prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+          );
+        }}
+        onRemoveTiktokItem={(id) => {
+          setTiktokItems((prev) => prev.filter((item) => item.id !== id));
+        }}
+        onClearTiktokItems={() => {
+          setTiktokItems([]);
+          showToast('Cleared all TikTok overlays.');
+        }}
         onShowToast={showToast}
+      />
+
+      <TiktokOverlayLayer
+        items={tiktokItems}
+        locked={tiktokLocked}
+        onUpdateItem={(id, patch) => {
+          setTiktokItems((prev) =>
+            prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+          );
+        }}
+        onRemoveItem={(id) => {
+          setTiktokItems((prev) => prev.filter((item) => item.id !== id));
+        }}
       />
 
       <SwitchAccountsModal

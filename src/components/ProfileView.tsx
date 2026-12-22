@@ -84,6 +84,20 @@ function formatJoinDate(iso: string | null): string {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+function formatCompactCount(count: number): string {
+  const n = Math.max(0, Math.floor(count));
+  if (n >= 1_000_000_000) {
+    return `${Math.floor((n / 1_000_000_000) * 10) / 10}B`;
+  }
+  if (n >= 1_000_000) {
+    return `${Math.floor((n / 1_000_000) * 10) / 10}M`;
+  }
+  if (n >= 1_000) {
+    return `${Math.floor((n / 1_000) * 10) / 10}K`;
+  }
+  return n.toLocaleString();
+}
+
 interface ProfileViewProps {
   displayName: string;
   username: string;
@@ -256,12 +270,13 @@ export function ProfileView({
         {/* Friends / Followers / Following Pill Counters */}
         <div className="mt-4 flex items-center gap-2.5 flex-wrap">
           {[
-            { label: `${friendsCount.toLocaleString()} Friends` },
-            { label: `${followersCount.toLocaleString()} Followers` },
-            { label: `${followingCount.toLocaleString()} Following` },
+            { label: `${formatCompactCount(friendsCount)} Friends`, full: `${friendsCount.toLocaleString()} Friends` },
+            { label: `${formatCompactCount(followersCount)} Followers`, full: `${followersCount.toLocaleString()} Followers` },
+            { label: `${formatCompactCount(followingCount)} Following`, full: `${followingCount.toLocaleString()} Following` },
           ].map((stat) => (
             <span
               key={stat.label}
+              title={stat.full}
               className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-semibold tabular-nums ${
                 isDark
                   ? 'bg-[#1D2330] text-[#D1D5DB]'

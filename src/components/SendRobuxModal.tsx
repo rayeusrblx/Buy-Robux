@@ -1071,23 +1071,19 @@ export function SendRobuxModal({
                   className="px-6 pb-6 pt-6 flex flex-col items-center text-center"
                 >
                   <div
-                    className={`w-[62px] h-[62px] rounded-full border-[1.5px] flex items-center justify-center mb-4 ${
+                    className={`w-[48px] h-[48px] rounded-full border-[3px] flex items-center justify-center mb-4 ${
                       tickColor === 'green'
                         ? 'border-[#16A34A]'
                         : isDark
-                          ? 'border-[#9CA3AF]'
-                          : 'border-[#4B5563]'
+                          ? 'border-white'
+                          : 'border-[#202225] bg-[#202225]'
                     }`}
                   >
                     <Check
-                      className={`w-[26px] h-[26px] ${
-                        tickColor === 'green'
-                          ? 'text-[#16A34A]'
-                          : isDark
-                            ? 'text-[#D1D5DB]'
-                            : 'text-[#4B5563]'
+                      className={`w-[22px] h-[22px] ${
+                        tickColor === 'green' ? 'text-[#16A34A]' : 'text-white'
                       }`}
-                      strokeWidth={1.75}
+                      strokeWidth={3.2}
                     />
                   </div>
 
@@ -1456,8 +1452,8 @@ export function SendRobuxModal({
                   </div>
 
                   <div className="flex flex-col items-center text-center pt-1 pb-2">
-                    <div className="w-[58px] h-[58px] rounded-full border-[2px] border-[#9CA3AF] flex items-center justify-center mb-4">
-                      <Check className="w-[26px] h-[26px] text-[#9CA3AF]" strokeWidth={1.85} />
+                    <div className="w-[48px] h-[48px] rounded-full border-[3px] border-white flex items-center justify-center mb-4">
+                      <Check className="w-[22px] h-[22px] text-white" strokeWidth={3.2} />
                     </div>
 
                     <p className="text-[13.5px] text-[#D1D5DB] mb-6 leading-snug">

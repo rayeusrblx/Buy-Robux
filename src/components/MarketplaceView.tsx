@@ -33,6 +33,10 @@ export interface MarketplaceItem {
   created: string;
   description: string;
   favoritesLabel: string;
+  isLimited?: boolean;
+  holdingPeriod?: string;
+  category?: string;
+  fullImageCover?: boolean;
 }
 
 export const KORBLOX_DEATHSPEAKER: MarketplaceItem = {
@@ -65,6 +69,90 @@ export const HEADLESS_HORSEMAN: MarketplaceItem = {
   description: 'No, you must believe me. It was a horseman, a dead one. Headless.',
   favoritesLabel: '3.4M',
 };
+
+export const EIGHT_BIT_ROYAL_CROWN: MarketplaceItem = {
+  id: '8-bit-royal-crown',
+  name: '8-Bit Royal Crown',
+  creatorName: 'Roblox',
+  creatorVerified: true,
+  price: 39997,
+  imageUrl: '/assets/aistudio/IMG_20261222_235036_21806287.jpg',
+  tradable: 'Yes',
+  holdingPeriod: 'Yes',
+  category: 'Head Accessories',
+  type: 'Head Accessories',
+  placement: 'Accessories | Head',
+  created: 'Jul 08, 2022',
+  description: 'Perfect for sending adventurers out to save the princess.',
+  favoritesLabel: '502.1K',
+  isLimited: true,
+};
+
+export const EIGHT_BIT_RECOMMENDATIONS: MarketplaceItem[] = [
+  {
+    id: '8-bit-hp-bar',
+    name: '8-Bit HP Bar',
+    creatorName: 'Roblox',
+    creatorVerified: true,
+    price: 12312,
+    imageUrl: '/assets/ui/marketplace/rec-8bit-hp-bar.png',
+    tradable: 'Yes',
+    holdingPeriod: 'Yes',
+    category: 'Head Accessories',
+    type: 'Head Accessories',
+    placement: 'Accessories | Head',
+    created: 'Jul 08, 2022',
+    description: 'Classic 8-Bit HP bar limited accessory.',
+    favoritesLabel: '185.2K',
+    isLimited: true,
+    fullImageCover: true,
+  },
+  {
+    id: 'black-8bit-royal-crown-addon',
+    name: 'Black 8-bit Royal Crown [ADDON]',
+    creatorName: "Smirk's",
+    creatorVerified: false,
+    price: 95,
+    imageUrl: '/assets/ui/marketplace/rec-8bit-black-crown-1.png',
+    tradable: 'No',
+    type: 'Head Accessories',
+    placement: 'Accessories | Head',
+    created: 'Feb 11, 2024',
+    description: 'Black 8-bit royal crown addon accessory.',
+    favoritesLabel: '24.8K',
+    fullImageCover: true,
+  },
+  {
+    id: 'black-8bit-crown-addon-2',
+    name: 'Black 8 Bit Crown Addon',
+    creatorName: 'moonsniper',
+    creatorVerified: false,
+    price: 95,
+    imageUrl: '/assets/ui/marketplace/rec-8bit-black-crown-2.png',
+    tradable: 'No',
+    type: 'Head Accessories',
+    placement: 'Accessories | Head',
+    created: 'Mar 04, 2024',
+    description: 'Stylized black 8-bit crown addon.',
+    favoritesLabel: '18.3K',
+    fullImageCover: true,
+  },
+  {
+    id: 'ivory-white-8bit-crown',
+    name: '[ADD-ON] Ivory White 8-Bit Crown',
+    creatorName: 'Catnip UGC',
+    creatorVerified: false,
+    price: 95,
+    imageUrl: '/assets/ui/marketplace/rec-8bit-ivory-crown.png',
+    tradable: 'No',
+    type: 'Head Accessories',
+    placement: 'Accessories | Head',
+    created: 'Apr 19, 2024',
+    description: 'Ivory white 8-bit crown addon accessory.',
+    favoritesLabel: '15.9K',
+    fullImageCover: true,
+  },
+];
 
 export const MARKETPLACE_RECOMMENDATIONS: MarketplaceItem[] = [
   {
@@ -201,7 +289,11 @@ export function MarketplaceView({
   onNavigateToBuyRobux,
 }: MarketplaceViewProps) {
   const featuredItem =
-    featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER;
+    featuredBundle === 'headless-horseman'
+      ? HEADLESS_HORSEMAN
+      : featuredBundle === '8-bit-royal-crown'
+        ? EIGHT_BIT_ROYAL_CROWN
+        : KORBLOX_DEATHSPEAKER;
 
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem>(featuredItem);
   const [favorited, setFavorited] = useState(false);
@@ -210,16 +302,22 @@ export function MarketplaceView({
   const [buyModalOpen, setBuyModalOpen] = useState(false);
   const [buyModalStep, setBuyModalStep] = useState<'confirm' | 'insufficient-robux'>('confirm');
   const [plusBreakdownOpen, setPlusBreakdownOpen] = useState(false);
+  const [limitedTab, setLimitedTab] = useState<'inventory' | 'price-chart' | 'resellers'>('inventory');
 
   useEffect(() => {
     setSelectedItem(
-      featuredBundle === 'headless-horseman' ? HEADLESS_HORSEMAN : KORBLOX_DEATHSPEAKER
+      featuredBundle === 'headless-horseman'
+        ? HEADLESS_HORSEMAN
+        : featuredBundle === '8-bit-royal-crown'
+          ? EIGHT_BIT_ROYAL_CROWN
+          : KORBLOX_DEATHSPEAKER
     );
     setTryOnActive(false);
     setIs3D(false);
     setBuyModalOpen(false);
     setBuyModalStep('confirm');
     setPlusBreakdownOpen(false);
+    setLimitedTab('inventory');
   }, [featuredBundle]);
 
   const isDark = colorTheme === 'dark';
@@ -228,6 +326,8 @@ export function MarketplaceView({
   const inCart = cartIds.includes(selectedItem.id);
   const isKorbloxOrHeadless =
     selectedItem.id === KORBLOX_DEATHSPEAKER.id || selectedItem.id === HEADLESS_HORSEMAN.id;
+  const isLimitedView =
+    featuredBundle === '8-bit-royal-crown' || Boolean(selectedItem.isLimited);
   const showGiftButton = !isKorbloxOrHeadless || bundleGiftingEnabled;
   const showKorblox3DVideo = is3D && selectedItem.id === KORBLOX_DEATHSPEAKER.id;
 
@@ -363,21 +463,23 @@ export function MarketplaceView({
           </div>
 
           {/* Star + Favorites count */}
-          <button
-            type="button"
-            onClick={() => setFavorited((v) => !v)}
-            className={`mt-2.5 inline-flex items-center gap-1.5 text-[14px] font-medium cursor-pointer transition-colors ${
-              isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#4B5563] hover:text-[#202225]'
-            }`}
-          >
-            <Star
-              className={`w-[18px] h-[18px] ${
-                favorited ? 'fill-[#F59E0B] text-[#F59E0B]' : ''
+          {!isLimitedView && (
+            <button
+              type="button"
+              onClick={() => setFavorited((v) => !v)}
+              className={`mt-2.5 inline-flex items-center gap-1.5 text-[14px] font-medium cursor-pointer transition-colors ${
+                isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#4B5563] hover:text-[#202225]'
               }`}
-              strokeWidth={1.75}
-            />
-            <span>{selectedItem.favoritesLabel}</span>
-          </button>
+            >
+              <Star
+                className={`w-[18px] h-[18px] ${
+                  favorited ? 'fill-[#F59E0B] text-[#F59E0B]' : ''
+                }`}
+                strokeWidth={1.75}
+              />
+              <span>{selectedItem.favoritesLabel}</span>
+            </button>
+          )}
         </div>
 
         {/* Right: Title, Creator, Price, Actions & Metadata */}
@@ -419,19 +521,48 @@ export function MarketplaceView({
           />
 
           {/* Price Row */}
-          <div className="grid grid-cols-[120px_1fr] items-center gap-3 mb-3.5">
-            <span className={`text-[14px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
-              Price
-            </span>
-            <div className="inline-flex items-center gap-1.5">
-              <RobuxCoinIcon
-                className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
-              />
-              <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
-                {selectedItem.price === 0 ? 'Free' : selectedItem.price.toLocaleString()}
-              </span>
+          {isLimitedView ? (
+            <div className="mb-4">
+              <div className="inline-flex items-center gap-1.5">
+                <RobuxCoinIcon
+                  className={`w-[20px] h-[20px] ${isDark ? 'brightness-0 invert' : ''}`}
+                />
+                <span className="font-['Montserrat',sans-serif] text-[22px] font-bold tabular-nums">
+                  {selectedItem.price === 0 ? 'Free' : selectedItem.price.toLocaleString()}
+                </span>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLimitedTab('resellers');
+                    document
+                      .getElementById('limited-tabs-section')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className={`mt-1 text-[14.5px] font-medium hover:underline cursor-pointer ${
+                    isDark ? 'text-[#D1D5DB]' : 'text-[#393B3D]'
+                  }`}
+                >
+                  See More <span className="font-bold">Resellers</span>
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-[120px_1fr] items-center gap-3 mb-3.5">
+              <span className={`text-[14px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                Price
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <RobuxCoinIcon
+                  className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
+                />
+                <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
+                  {selectedItem.price === 0 ? 'Free' : selectedItem.price.toLocaleString()}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Buy, Add to cart, or Item Owned state + Gift Button */}
           <div className="space-y-2.5">
@@ -578,30 +709,43 @@ export function MarketplaceView({
 
           {/* Item Metadata Table */}
           <div className="mt-5 space-y-2.5 text-[13.5px]">
-            <div className="grid grid-cols-[120px_1fr] gap-3">
+            <div className="grid grid-cols-[128px_1fr] gap-3">
               <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>Tradable</span>
               <span>{selectedItem.tradable}</span>
             </div>
-            <div className="grid grid-cols-[120px_1fr] gap-3">
+            {selectedItem.holdingPeriod && (
+              <div className="grid grid-cols-[128px_1fr] gap-3">
+                <span
+                  className={`inline-flex items-center gap-1.5 ${
+                    isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                  }`}
+                >
+                  <span>Holding Period</span>
+                  <Info className="w-3.5 h-3.5" />
+                </span>
+                <span>{selectedItem.holdingPeriod}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-[128px_1fr] gap-3">
               <span
-                className={`inline-flex items-center gap-1 ${
+                className={`inline-flex items-center gap-1.5 ${
                   isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                 }`}
               >
-                <span>Type</span>
+                <span>{selectedItem.category ? 'Category' : 'Type'}</span>
                 <Info className="w-3.5 h-3.5" />
               </span>
-              <span>{selectedItem.type}</span>
+              <span>{selectedItem.category ?? selectedItem.type}</span>
             </div>
-            <div className="grid grid-cols-[120px_1fr] gap-3">
+            <div className="grid grid-cols-[128px_1fr] gap-3">
               <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>Placement</span>
               <span>{selectedItem.placement}</span>
             </div>
-            <div className="grid grid-cols-[120px_1fr] gap-3">
+            <div className="grid grid-cols-[128px_1fr] gap-3">
               <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>Created</span>
               <span>{selectedItem.created}</span>
             </div>
-            <div className="grid grid-cols-[120px_1fr] gap-3">
+            <div className="grid grid-cols-[128px_1fr] gap-3">
               <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}>Description</span>
               <p className="leading-[1.45]">{selectedItem.description}</p>
             </div>
@@ -609,13 +753,178 @@ export function MarketplaceView({
         </div>
       </div>
 
+      {/* Centered Favorite Divider + Limited Tabs (8-Bit Royal Crown) */}
+      {isLimitedView && (
+        <div id="limited-tabs-section" className="mt-7">
+          <div
+            className={`border-t pt-3.5 pb-4 flex items-center justify-center ${
+              isDark ? 'border-[#252A36]' : 'border-[#E5E7EB]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setFavorited((v) => !v)}
+              className={`inline-flex items-center gap-2 text-[15px] font-medium cursor-pointer transition-colors ${
+                isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#393B3D] hover:text-[#111213]'
+              }`}
+            >
+              <Star
+                className={`w-[22px] h-[22px] ${
+                  favorited ? 'fill-[#F59E0B] text-[#F59E0B]' : ''
+                }`}
+                strokeWidth={1.7}
+              />
+              <span className="tabular-nums">{selectedItem.favoritesLabel}</span>
+            </button>
+          </div>
+
+          <div
+            className={`border-b grid grid-cols-3 text-center ${
+              isDark ? 'border-[#252A36]' : 'border-[#E5E7EB]'
+            }`}
+          >
+            {(
+              [
+                { id: 'inventory', label: 'Your Inventory' },
+                { id: 'price-chart', label: 'Price Chart' },
+                { id: 'resellers', label: 'Resellers' },
+              ] as const
+            ).map((tab) => {
+              const active = limitedTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLimitedTab(tab.id)}
+                  className={`py-2.5 text-[14.5px] transition-colors cursor-pointer relative ${
+                    active
+                      ? isDark
+                        ? 'font-bold text-white'
+                        : 'font-bold text-[#202225]'
+                      : isDark
+                        ? 'font-medium text-[#9CA3AF] hover:text-white'
+                        : 'font-medium text-[#4B5563] hover:text-[#202225]'
+                  }`}
+                >
+                  {tab.label}
+                  {active && (
+                    <span
+                      className={`absolute left-1/2 -translate-x-1/2 bottom-0 h-[2.5px] w-[124px] max-w-[90%] ${
+                        isDark ? 'bg-white' : 'bg-[#202225]'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-5 pb-3">
+            {limitedTab === 'inventory' && (
+              <div>
+                <h3 className="text-[16.5px] font-bold mb-2">
+                  Owned Items ({isOwned ? 1 : 0})
+                </h3>
+                {isOwned ? (
+                  <div
+                    className={`rounded-[10px] border p-3 flex items-center gap-3 max-w-[360px] ${
+                      isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-[#F8F9FB] border-[#E5E7EB]'
+                    }`}
+                  >
+                    <img
+                      src={selectedItem.imageUrl}
+                      alt={selectedItem.name}
+                      className="w-[46px] h-[46px] rounded-[8px] object-contain bg-[#EDEEF1] p-1"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-bold truncate">{selectedItem.name}</div>
+                      <div className={`text-[12px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                        Owned in your inventory
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className={`text-[14px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'}`}>
+                    No items found.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {limitedTab === 'price-chart' && (
+              <div
+                className={`rounded-[10px] border p-4 ${
+                  isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-[#F8F9FB] border-[#E5E7EB]'
+                }`}
+              >
+                <div className="text-[14px] font-bold mb-2">Recent Average Price</div>
+                <div className="inline-flex items-center gap-1.5 mb-3">
+                  <RobuxCoinIcon className={`w-[16px] h-[16px] ${isDark ? 'brightness-0 invert' : ''}`} />
+                  <span className="font-['Montserrat',sans-serif] text-[18px] font-bold tabular-nums">
+                    {selectedItem.price.toLocaleString()}
+                  </span>
+                </div>
+                <svg viewBox="0 0 360 72" className="w-full h-[72px]" aria-hidden="true">
+                  <polyline
+                    fill="none"
+                    stroke="#00B06F"
+                    strokeWidth="2.5"
+                    points="0,56 50,52 100,48 150,54 205,36 260,30 310,24 360,18"
+                  />
+                </svg>
+              </div>
+            )}
+
+            {limitedTab === 'resellers' && (
+              <div className="space-y-2">
+                {[
+                  { seller: 'Roblox', price: selectedItem.price, verified: true },
+                  { seller: 'CrownCollector', price: selectedItem.price + 450, verified: false },
+                ].map((r) => (
+                  <div
+                    key={r.seller}
+                    className={`rounded-[10px] border px-4 py-3 flex items-center justify-between gap-3 ${
+                      isDark ? 'bg-[#171B24] border-[#262B38]' : 'bg-white border-[#E5E7EB]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[14px] font-bold truncate">{r.seller}</span>
+                      {r.verified && <VerifiedBadgeIcon className="w-[15px] h-[15px]" />}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="inline-flex items-center gap-1 font-['Montserrat',sans-serif] text-[14px] font-bold tabular-nums">
+                        <RobuxCoinIcon className={`w-[14px] h-[14px] ${isDark ? 'brightness-0 invert' : ''}`} />
+                        {r.price.toLocaleString()}
+                      </span>
+                      {!isOwned && (
+                        <button
+                          type="button"
+                          onClick={handleOpenBuyModal}
+                          className="px-3.5 h-[32px] rounded-[7px] bg-[#335FFF] hover:bg-[#254CE0] text-white text-[12.5px] font-bold cursor-pointer"
+                        >
+                          Buy
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Recommendations Card Section */}
       <section
         aria-labelledby="recommendations-heading"
-        className={`mt-7 rounded-[8px] border p-4 transition-colors ${
-          isDark
-            ? 'bg-[#14171F] border-[#252A36]'
-            : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
+        className={`mt-5 rounded-[8px] ${
+          isLimitedView
+            ? 'pt-2'
+            : `border p-4 transition-colors ${
+                isDark
+                  ? 'bg-[#14171F] border-[#252A36]'
+                  : 'bg-[var(--rblx-soft-card-bg)] border-[var(--rblx-card-border)]'
+              }`
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-3">
@@ -633,8 +942,14 @@ export function MarketplaceView({
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
-          {MARKETPLACE_RECOMMENDATIONS.map((item) => {
+        <div
+          className={
+            isLimitedView
+              ? 'flex gap-3.5 overflow-x-auto pb-3 scroll-smooth [&::-webkit-scrollbar]:h-[6px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#CBD5E1]'
+              : 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5'
+          }
+        >
+          {(isLimitedView ? EIGHT_BIT_RECOMMENDATIONS : MARKETPLACE_RECOMMENDATIONS).map((item) => {
             const active = selectedItem.id === item.id;
             return (
               <button
@@ -642,11 +957,13 @@ export function MarketplaceView({
                 type="button"
                 onClick={() => handleSelectItem(item)}
                 className={`text-left group cursor-pointer rounded-[8px] transition-all ${
-                  active ? 'ring-2 ring-[#335FFF] p-1 -m-1' : ''
-                }`}
+                  isLimitedView ? 'w-[160px] shrink-0' : ''
+                } ${active ? 'ring-2 ring-[#335FFF] p-1 -m-1' : ''}`}
               >
                 <div
-                  className={`aspect-square w-full rounded-[8px] overflow-hidden flex items-center justify-center p-2 transition-colors ${
+                  className={`aspect-square w-full rounded-[8px] overflow-hidden flex items-center justify-center transition-colors ${
+                    item.fullImageCover ? 'p-0' : 'p-2'
+                  } ${
                     isDark
                       ? 'bg-[#1F2533] group-hover:bg-[#272F40]'
                       : 'bg-[#C4C6D0]/75 group-hover:bg-[#B8BAC6]/80'
@@ -656,23 +973,27 @@ export function MarketplaceView({
                     src={item.imageUrl}
                     alt={item.name}
                     draggable={false}
-                    className="max-w-full max-h-full object-contain select-none transition-transform duration-150 group-hover:scale-105"
+                    className={`${
+                      item.fullImageCover
+                        ? 'w-full h-full object-cover'
+                        : 'max-w-full max-h-full object-contain'
+                    } select-none transition-transform duration-150 group-hover:scale-105`}
                   />
                 </div>
-                <div className="mt-1.5 text-[12px] font-semibold leading-tight line-clamp-2">
+                <div className="mt-1.5 text-[13px] font-semibold leading-tight line-clamp-2">
                   {item.name}
                 </div>
                 {item.creatorName !== 'Roblox' && (
                   <div
-                    className={`text-[10.5px] truncate mt-0.5 ${
+                    className={`text-[11.5px] truncate mt-0.5 ${
                       isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                     }`}
                   >
-                    By {item.creatorName}
+                    By <span className="font-medium">{item.creatorName}</span>
                   </div>
                 )}
                 {item.price > 0 && (
-                  <div className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] font-semibold">
+                  <div className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold">
                     <RobuxCoinIcon
                       className={`w-[13px] h-[13px] ${isDark ? 'brightness-0 invert' : ''}`}
                     />

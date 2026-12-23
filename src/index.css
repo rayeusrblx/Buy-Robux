@@ -118,6 +118,21 @@
   --rblx-scroll-track: #dff8fa;
 }
 
+/* Roblox Kids mode overrides white, dark, and custom themes with blue */
+html[data-age-mode="kids"],
+[data-age-mode="kids"] {
+  --rblx-page-bg: #dbe9ff;
+  --rblx-topbar-bg: #2a60ff;
+  --rblx-topbar-border: #1d4ee0;
+  --rblx-card-bg: #f4f8ff;
+  --rblx-soft-card-bg: #cfe0ff;
+  --rblx-card-border: #b6cfff;
+  --rblx-hover-bg: #c9dcff;
+  --rblx-pill-bg: #bfd5ff;
+  --rblx-input-bg: #ffffff;
+  --rblx-scroll-track: #cfe0ff;
+}
+
 @layer base {
   html,
   body {

@@ -29,6 +29,51 @@ export function RobloxTiltLogo({ className = 'w-[22px] h-[22px]' }: { className?
   );
 }
 
+export function RobloxWordmark({ className = '' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center font-['Montserrat',sans-serif] font-black text-[18px] leading-none tracking-[-0.025em] select-none ${className}`}
+      aria-label="ROBLOX"
+    >
+      <span>R</span>
+      <RobloxTiltLogo className="w-[15px] h-[15px] mx-[0.5px] -mt-[0.5px] shrink-0" />
+      <span>BLOX</span>
+    </span>
+  );
+}
+
+export function RobloxKidsBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-[5px] bg-white text-[#4E6591] font-['Plus_Jakarta_Sans',sans-serif] font-extrabold uppercase leading-none tracking-[0.04em] shadow-[0_1px_2px_rgba(15,35,95,0.16)] select-none shrink-0 ${
+        compact ? 'px-[5px] py-[2.5px] text-[8.5px]' : 'px-[7px] py-[3px] text-[10px]'
+      }`}
+    >
+      KIDS
+    </span>
+  );
+}
+
+export function RobloxSelectBadge({
+  compact = false,
+  isDark = false,
+}: {
+  compact?: boolean;
+  isDark?: boolean;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-[5px] font-['Plus_Jakarta_Sans',sans-serif] font-extrabold uppercase leading-none tracking-[0.04em] select-none shrink-0 ${
+        isDark
+          ? 'bg-white text-[#14171F]'
+          : 'bg-[#1B1D21] text-white'
+      } ${compact ? 'px-[5px] py-[2.5px] text-[8.5px]' : 'px-[7px] py-[3px] text-[10px]'}`}
+    >
+      SELECT
+    </span>
+  );
+}
+
 export function UserAvatar({
   size = 24,
   src = '/assets/ui/flanguh-pfp.png',

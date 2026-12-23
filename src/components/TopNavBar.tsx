@@ -2,14 +2,17 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CirclePlay, Menu, Search, ShoppingBag, Store, Users, X } from 'lucide-react';
 import {
+  RobloxKidsBadge,
   RobloxPlusHexIcon,
+  RobloxSelectBadge,
   RobloxSelectLogo,
   RobloxTiltLogo,
+  RobloxWordmark,
   UserAvatar,
   VerifiedBadgeIcon,
 } from './RobloxIcons';
 import { formatRobuxDisplay } from './AdminPanelModal';
-import { DevicePreviewMode, UiDesignMode } from '../data/themes';
+import { AgeCheckMode, DevicePreviewMode, UiDesignMode } from '../data/themes';
 
 export type TopTab = 'Charts' | 'Marketplace' | 'Create' | 'Robux';
 
@@ -50,6 +53,7 @@ interface TopNavBarProps {
   onToggleMobileSidebar?: () => void;
   deviceMode?: DevicePreviewMode;
   uiDesignMode?: UiDesignMode;
+  ageCheckMode?: AgeCheckMode;
   onOpenProfile?: () => void;
 }
 
@@ -94,6 +98,7 @@ export function TopNavBar({
   onToggleMobileSidebar,
   deviceMode = 'pc',
   uiDesignMode = 'normal',
+  ageCheckMode = 'select',
   onOpenProfile,
 }: TopNavBarProps) {
   const [query, setQuery] = useState('');
@@ -104,7 +109,8 @@ export function TopNavBar({
   const mobileSearchWrapRef = useRef<HTMLDivElement>(null);
   const robuxWrapRef = useRef<HTMLDivElement>(null);
   const gearWrapRef = useRef<HTMLDivElement>(null);
-  const isDark = colorTheme === 'dark';
+  const isKids = ageCheckMode === 'kids';
+  const isDark = !isKids && colorTheme === 'dark';
   const isForceMobile = deviceMode === 'mobile';
   const isForceIpad = deviceMode === 'ipad';
   const isMali = uiDesignMode === 'mali';
@@ -156,26 +162,28 @@ export function TopNavBar({
       className={`${isMali ? 'h-[46px] backdrop-blur-md shadow-[0_4px_18px_rgba(15,23,42,0.06)]' : 'h-[40px]'} w-full border-b ${
         isForceMobile ? 'px-3 gap-2' : isForceIpad ? 'px-4 gap-3' : 'px-3 md:px-5 gap-2 md:gap-4'
       } flex items-center shrink-0 z-50 relative transition-all ${
-        isMali
-          ? isDark
-            ? 'bg-[#121620]/90 border-[#263042] text-[#F3F4F6]'
-            : 'bg-white/90 border-[#dce4e0] text-[#202225]'
-          : isDark
-            ? 'bg-[#14171F] border-[#252A36] text-[#F3F4F6]'
-            : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
+        isKids
+          ? 'bg-[#2A60FF] border-[#1D4EE0] text-white'
+          : isMali
+            ? isDark
+              ? 'bg-[#121620]/90 border-[#263042] text-[#F3F4F6]'
+              : 'bg-white/90 border-[#dce4e0] text-[#202225]'
+            : isDark
+              ? 'bg-[#14171F] border-[#252A36] text-[#F3F4F6]'
+              : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
       }`}
     >
-      {/* Left: Mobile (3 lines + tilted block icon) / PC (exact ROBLOX SELECT logo) + 4 nav links */}
+      {/* Left: Mobile (3 lines + tilted block icon) / PC (logo by ageCheckMode) + 4 nav links */}
       <div
         className={`flex items-center ${
           isForceMobile ? 'gap-2' : isForceIpad ? 'gap-3' : 'gap-2 md:gap-4 lg:gap-6'
         } min-w-0 shrink-0`}
       >
-        {/* Mobile-only 3-lines menu button + sideways tilted Roblox block icon */}
+        {/* Mobile-only 3-lines menu button + sideways tilted Roblox block icon (+ ageCheck badge) */}
         <div
           className={`${
             isForceMobile ? 'flex' : isForceIpad ? 'hidden' : 'flex md:hidden'
-          } items-center gap-2 shrink-0`}
+          } items-center gap-1.5 shrink-0`}
         >
           <button
             type="button"
@@ -183,7 +191,11 @@ export function TopNavBar({
             aria-expanded={mobileSidebarOpen}
             aria-label={mobileSidebarOpen ? 'Close sidebar menu' : 'Open sidebar menu'}
             className={`p-1 -ml-1 rounded-[6px] transition-colors cursor-pointer ${
-              isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+              isKids
+                ? 'text-white hover:bg-white/15'
+                : isDark
+                  ? 'text-[#F3F4F6] hover:bg-[#222836]'
+                  : 'text-[#232527] hover:bg-[#e8eaee]'
             }`}
           >
             <Menu className="w-[22px] h-[22px]" strokeWidth={2.2} />
@@ -193,26 +205,47 @@ export function TopNavBar({
             type="button"
             onClick={() => onSelectTopTab('Robux')}
             aria-label="Roblox Home"
-            className={`p-0.5 rounded-[6px] transition-colors cursor-pointer ${
-              isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+            className={`inline-flex items-center gap-1.5 p-0.5 rounded-[6px] transition-colors cursor-pointer ${
+              isKids
+                ? 'text-white hover:bg-white/15'
+                : isDark
+                  ? 'text-[#F3F4F6] hover:bg-[#222836]'
+                  : 'text-[#232527] hover:bg-[#e8eaee]'
             }`}
           >
             <RobloxTiltLogo className="w-[23px] h-[23px]" />
+            {isKids && <RobloxKidsBadge compact />}
+            {ageCheckMode === 'select' && <RobloxSelectBadge compact isDark={isDark} />}
           </button>
         </div>
 
-        {/* Desktop/PC ROBLOX SELECT logo — unchanged on md+ */}
+        {/* Desktop/PC logo based on ageCheckMode */}
         <button
           type="button"
           onClick={() => onSelectTopTab('Robux')}
           className={`${
-            isForceMobile ? 'hidden' : isForceIpad ? 'inline-block' : 'hidden md:inline-block'
-          } cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b5fff] rounded shrink-0`}
-          aria-label="Roblox Select Home"
+            isForceMobile ? 'hidden' : isForceIpad ? 'inline-flex' : 'hidden md:inline-flex'
+          } items-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b5fff] rounded shrink-0`}
+          aria-label={
+            isKids
+              ? 'Roblox Kids Home'
+              : ageCheckMode === 'select'
+                ? 'Roblox Select Home'
+                : 'Roblox Home'
+          }
         >
-          <span className={isDark ? 'brightness-0 invert inline-block' : 'inline-block'}>
-            <RobloxSelectLogo />
-          </span>
+          {isKids ? (
+            <span className="inline-flex items-center gap-2 text-white">
+              <RobloxWordmark />
+              <RobloxKidsBadge />
+            </span>
+          ) : ageCheckMode === 'select' ? (
+            <span className={isDark ? 'brightness-0 invert inline-block' : 'inline-block'}>
+              <RobloxSelectLogo />
+            </span>
+          ) : (
+            <RobloxWordmark className={isDark ? 'text-white' : 'text-[#202225]'} />
+          )}
         </button>
 
         <nav
@@ -235,19 +268,27 @@ export function TopNavBar({
                 type="button"
                 onClick={() => onSelectTopTab(link)}
                 className={`${isForceIpad ? 'text-[13px]' : 'text-[14px]'} leading-none whitespace-nowrap shrink-0 cursor-pointer transition-all ${
-                  isMali
-                    ? isActive
-                      ? 'px-3.5 py-1.5 rounded-full font-bold text-white bg-gradient-to-b from-[#10b981] to-[#059669] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#047857]'
-                      : isDark
-                        ? 'px-3 py-1.5 rounded-full font-semibold text-[#D1D5DB] hover:bg-[#1E2534] hover:text-white'
-                        : 'px-3 py-1.5 rounded-full font-semibold text-[#232527] hover:bg-[#eaf3ef] hover:text-[#047857]'
-                    : isDark
+                  isKids
+                    ? isMali
                       ? isActive
-                        ? 'py-1 font-medium text-white'
-                        : 'py-1 font-medium text-[#D1D5DB] hover:text-[#6B93FF]'
+                        ? 'px-3.5 py-1.5 rounded-full font-bold text-[#2A60FF] bg-white shadow-xs'
+                        : 'px-3 py-1.5 rounded-full font-semibold text-white/95 hover:bg-white/15 hover:text-white'
                       : isActive
-                        ? 'py-1 font-medium text-[#202225]'
-                        : 'py-1 font-medium text-[#232527] hover:text-[#3b5fff]'
+                        ? 'py-1 font-bold text-white'
+                        : 'py-1 font-medium text-white/90 hover:text-white'
+                    : isMali
+                      ? isActive
+                        ? 'px-3.5 py-1.5 rounded-full font-bold text-white bg-gradient-to-b from-[#10b981] to-[#059669] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#047857]'
+                        : isDark
+                          ? 'px-3 py-1.5 rounded-full font-semibold text-[#D1D5DB] hover:bg-[#1E2534] hover:text-white'
+                          : 'px-3 py-1.5 rounded-full font-semibold text-[#232527] hover:bg-[#eaf3ef] hover:text-[#047857]'
+                      : isDark
+                        ? isActive
+                          ? 'py-1 font-medium text-white'
+                          : 'py-1 font-medium text-[#D1D5DB] hover:text-[#6B93FF]'
+                        : isActive
+                          ? 'py-1 font-medium text-[#202225]'
+                          : 'py-1 font-medium text-[#232527] hover:text-[#3b5fff]'
                 }`}
               >
                 {link}
@@ -274,13 +315,15 @@ export function TopNavBar({
               ? 'h-[32px] rounded-full px-3.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)]'
               : 'h-[28px] rounded-[8px] px-2.5'
           } ${
-            isDark
-              ? isMali
-                ? 'bg-[#1D2330] border-[#2D374B] focus-within:border-[#10B981] focus-within:bg-[#161B25]'
-                : 'bg-[#1D222E] border-[#2C3344] focus-within:border-[#4D77FF] focus-within:bg-[#161A23]'
-              : isMali
-                ? 'bg-[#f1f5f3] border-[#d6e2dc] focus-within:border-[#10B981] focus-within:bg-white'
-                : 'bg-[var(--rblx-input-bg)] border-[var(--rblx-topbar-border)] focus-within:border-[#b8bcc4] focus-within:bg-white'
+            isKids
+              ? 'bg-white/95 border-transparent focus-within:bg-white focus-within:border-white'
+              : isDark
+                ? isMali
+                  ? 'bg-[#1D2330] border-[#2D374B] focus-within:border-[#10B981] focus-within:bg-[#161B25]'
+                  : 'bg-[#1D222E] border-[#2C3344] focus-within:border-[#4D77FF] focus-within:bg-[#161A23]'
+                : isMali
+                  ? 'bg-[#f1f5f3] border-[#d6e2dc] focus-within:border-[#10B981] focus-within:bg-white'
+                  : 'bg-[var(--rblx-input-bg)] border-[var(--rblx-topbar-border)] focus-within:border-[#b8bcc4] focus-within:bg-white'
           }`}
         >
           <Search
@@ -504,7 +547,11 @@ export function TopNavBar({
           className={`${
             isForceMobile ? 'inline-flex' : isForceIpad ? 'hidden' : 'sm:hidden'
           } p-1 rounded-[6px] transition-colors cursor-pointer ${
-            isDark ? 'text-[#F3F4F6] hover:bg-[#222836]' : 'text-[#232527] hover:bg-[#e8eaee]'
+            isKids
+              ? 'text-white hover:bg-white/15'
+              : isDark
+                ? 'text-[#F3F4F6] hover:bg-[#222836]'
+                : 'text-[#232527] hover:bg-[#e8eaee]'
           }`}
         >
           <Search className="w-[19px] h-[19px]" strokeWidth={2.1} />
@@ -525,7 +572,7 @@ export function TopNavBar({
             <span
               className={`text-[12.5px] font-medium whitespace-nowrap ${
                 isForceIpad ? 'max-w-[110px] truncate' : ''
-              } ${isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'}`}
+              } ${isKids || isDark ? 'text-white' : 'text-[#232527]'}`}
             >
               {displayName}
             </span>
@@ -536,7 +583,7 @@ export function TopNavBar({
                 )}
                 {robloxPlusBadge && (
                   <RobloxPlusHexIcon
-                    className={`w-[18px] h-[18px] ${isDark ? 'brightness-0 invert' : ''}`}
+                    className={`w-[18px] h-[18px] ${isKids || isDark ? 'brightness-0 invert' : ''}`}
                   />
                 )}
               </span>
@@ -548,13 +595,17 @@ export function TopNavBar({
           type="button"
           onClick={onOpenNotifications}
           className={`relative transition-all cursor-pointer ${
-            isMali
-              ? isDark
-                ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
-                : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
-              : isDark
-                ? 'p-1 rounded-[6px] hover:bg-[#222836]'
-                : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
+            isKids
+              ? isMali
+                ? 'p-1.5 rounded-full bg-white/15 border border-white/25 hover:bg-white/25'
+                : 'p-1 rounded-[6px] hover:bg-white/15'
+              : isMali
+                ? isDark
+                  ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
+                  : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
+                : isDark
+                  ? 'p-1 rounded-[6px] hover:bg-[#222836]'
+                  : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
           }`}
           aria-label="Notifications"
           title="Notifications"
@@ -563,7 +614,7 @@ export function TopNavBar({
             src="/assets/ui/icon-bell.png"
             alt=""
             className={`w-[22px] h-[22px] object-contain select-none ${
-              isDark ? 'brightness-0 invert' : ''
+              isKids || isDark ? 'brightness-0 invert' : ''
             }`}
             draggable={false}
           />
@@ -582,13 +633,17 @@ export function TopNavBar({
             aria-expanded={robuxMenuOpen}
             aria-haspopup="menu"
             className={`inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-              isMali
-                ? isDark
-                  ? 'px-3 py-1 rounded-full bg-[#1C2230] border border-[#2C364A] text-[#F3F4F6] hover:bg-[#252D3F] shadow-xs'
-                  : 'px-3 py-1 rounded-full bg-[#f1f5f3] border border-[#dce6e0] text-[#232527] hover:bg-[#e4eee9] shadow-xs'
-                : isDark
-                  ? 'px-1.5 py-0.5 rounded-[6px] text-[#F3F4F6] hover:bg-[#222836]'
-                  : 'px-1.5 py-0.5 rounded-[6px] text-[#232527] hover:bg-[#e8eaee]'
+              isKids
+                ? isMali
+                  ? 'px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white/25 shadow-xs'
+                  : 'px-1.5 py-0.5 rounded-[6px] text-white hover:bg-white/15'
+                : isMali
+                  ? isDark
+                    ? 'px-3 py-1 rounded-full bg-[#1C2230] border border-[#2C364A] text-[#F3F4F6] hover:bg-[#252D3F] shadow-xs'
+                    : 'px-3 py-1 rounded-full bg-[#f1f5f3] border border-[#dce6e0] text-[#232527] hover:bg-[#e4eee9] shadow-xs'
+                  : isDark
+                    ? 'px-1.5 py-0.5 rounded-[6px] text-[#F3F4F6] hover:bg-[#222836]'
+                    : 'px-1.5 py-0.5 rounded-[6px] text-[#232527] hover:bg-[#e8eaee]'
             }`}
             aria-label="Robux menu"
             title="Robux Balance"
@@ -597,13 +652,13 @@ export function TopNavBar({
               src="/assets/ui/icon-robux-top.png"
               alt=""
               className={`w-[22px] h-[22px] object-contain select-none ${
-                isDark ? 'brightness-0 invert' : ''
+                isKids || isDark ? 'brightness-0 invert' : ''
               }`}
               draggable={false}
             />
             <span
               className={`font-['Montserrat',sans-serif] text-[15.5px] font-medium leading-none ${
-                isDark ? 'text-[#F3F4F6]' : 'text-[#232527]'
+                isKids || isDark ? 'text-white' : 'text-[#232527]'
               }`}
             >
               {formatRobuxDisplay(robuxBalance, compactBalance)}
@@ -658,13 +713,17 @@ export function TopNavBar({
             aria-expanded={gearMenuOpen}
             aria-haspopup="menu"
             className={`transition-all cursor-pointer ${
-              isMali
-                ? isDark
-                  ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
-                  : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
-                : isDark
-                  ? 'p-1 rounded-[6px] hover:bg-[#222836]'
-                  : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
+              isKids
+                ? isMali
+                  ? 'p-1.5 rounded-full bg-white/15 border border-white/25 hover:bg-white/25'
+                  : 'p-1 rounded-[6px] hover:bg-white/15'
+                : isMali
+                  ? isDark
+                    ? 'p-1.5 rounded-full bg-[#1C2230] border border-[#2C364A] hover:bg-[#252D3F]'
+                    : 'p-1.5 rounded-full bg-[#f1f5f3] border border-[#dce6e0] hover:bg-[#e4eee9]'
+                  : isDark
+                    ? 'p-1 rounded-[6px] hover:bg-[#222836]'
+                    : 'p-1 rounded-[6px] hover:bg-[#e8eaee]'
             }`}
             aria-label="Settings"
             title="Settings"
@@ -673,7 +732,7 @@ export function TopNavBar({
               src="/assets/ui/icon-gear.png"
               alt=""
               className={`w-[22px] h-[22px] object-contain select-none ${
-                isDark ? 'brightness-0 invert' : ''
+                isKids || isDark ? 'brightness-0 invert' : ''
               }`}
               draggable={false}
             />
@@ -721,7 +780,11 @@ export function TopNavBar({
         <button
           type="button"
           onClick={onOpenDownload}
-          className={`bg-[#3b5fff] hover:bg-[#2c4ee6] active:bg-[#2242cc] text-white ${
+          className={`${
+            isKids
+              ? 'bg-white hover:bg-[#eff4ff] active:bg-[#e2ebff] text-[#2A60FF]'
+              : 'bg-[#3b5fff] hover:bg-[#2c4ee6] active:bg-[#2242cc] text-white'
+          } ${
             isForceMobile
               ? 'text-[11.5px] px-2.5 h-[28px]'
               : 'text-[11.5px] sm:text-[12.5px] px-2.5 sm:px-3.5 h-[28px] sm:h-[30px]'

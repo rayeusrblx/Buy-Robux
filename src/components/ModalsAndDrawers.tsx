@@ -1669,168 +1669,403 @@ export function BuyRobuxPackageModal({
   );
 }
 
+export interface ChatFriendEntry {
+  id: string;
+  displayName: string;
+  username: string;
+  avatarUrl?: string;
+  avatarColor?: string;
+}
+
 export function ChatDrawer({
   threads,
+  friends = [],
   colorTheme = 'light',
   forceMobile = false,
   onSendMessage,
 }: {
   threads: ChatThread[];
+  friends?: ChatFriendEntry[];
   colorTheme?: 'light' | 'dark';
   forceMobile?: boolean;
-  onSendMessage: (threadId: string, text: string) => void;
+  onSendMessage: (threadId: string, text: string, friend?: ChatFriendEntry) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [activeThreadId, setActiveThreadId] = useState(threads[0]?.id ?? 'chat-1');
+  const [listOpen, setListOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [openFriendId, setOpenFriendId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const isDark = colorTheme === 'dark';
 
-  const activeThread = threads.find((t) => t.id === activeThreadId) ?? threads[0];
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleFriends = friends.filter((f) => {
+    if (!normalizedSearch) return true;
+    return (
+      f.displayName.toLowerCase().includes(normalizedSearch) ||
+      f.username.toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  const openFriend = friends.find((f) => f.id === openFriendId) ?? null;
+
+  const getThreadForFriend = (friend: ChatFriendEntry): ChatThread | undefined => {
+    const byId = threads.find((t) => t.id === `friend-${friend.id}`);
+    if (byId) return byId;
+    return threads.find(
+      (t) =>
+        t.username.toLowerCase() === friend.username.toLowerCase() ||
+        t.username.toLowerCase() === friend.displayName.toLowerCase()
+    );
+  };
+
+  const activeThread = openFriend ? getThreadForFriend(openFriend) : undefined;
+  const activeMessages = activeThread?.messages ?? [];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim() || !activeThread) return;
-    onSendMessage(activeThread.id, draft.trim());
+    if (!draft.trim() || !openFriend) return;
+    onSendMessage(`friend-${openFriend.id}`, draft.trim(), openFriend);
     setDraft('');
+  };
+
+  const nowTime = (() => {
+    const d = new Date();
+    return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+  })();
+
+  const renderFriendAvatar = (friend: ChatFriendEntry, sizePx: number) => {
+    if (friend.avatarUrl) {
+      return (
+        <img
+          src={friend.avatarUrl}
+          alt={friend.displayName}
+          draggable={false}
+          style={{ width: sizePx, height: sizePx }}
+          className="rounded-full object-cover shrink-0 bg-[#E5E7EB] border border-black/5 select-none"
+        />
+      );
+    }
+    return (
+      <div
+        style={{
+          width: sizePx,
+          height: sizePx,
+          backgroundColor: friend.avatarColor || '#DCE8DF',
+        }}
+        className="rounded-full flex items-center justify-center font-bold text-[#202225] shrink-0 text-[13px]"
+      >
+        {(friend.displayName || friend.username || '?')[0].toUpperCase()}
+      </div>
+    );
   };
 
   return (
     <div
-      className={`fixed bottom-0 z-40 select-none ${
-        forceMobile ? 'right-2 w-[235px]' : 'right-2 sm:right-4 w-[250px] sm:w-[300px]'
+      className={`fixed bottom-0 z-40 select-none flex items-end gap-2.5 ${
+        forceMobile ? 'right-2' : 'right-2 sm:right-4'
       }`}
     >
-      {/* Collapsed / Header Bar */}
+      {/* Side-by-Side Friend Conversation Window (opens to the left of Chat list) */}
+      <AnimatePresence>
+        {openFriend && (
+          <motion.div
+            key={`chat-convo-${openFriend.id}`}
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.96 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className={`${
+              forceMobile ? 'w-[240px]' : 'w-[260px] sm:w-[292px]'
+            } rounded-t-[14px] border border-b-0 shadow-[0_6px_28px_rgba(0,0,0,0.16)] overflow-hidden flex flex-col ${
+              isDark
+                ? 'bg-[#171B24] border-[#2A3142] text-white'
+                : 'bg-white border-[#E5E7EB] text-[#202225]'
+            }`}
+          >
+            {/* Conversation Header */}
+            <div
+              className={`h-[48px] px-3 flex items-center justify-between gap-2 border-b shrink-0 ${
+                isDark ? 'border-[#2A3142] bg-[#1C212C]' : 'border-[#E5E7EB] bg-white'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {renderFriendAvatar(openFriend, 30)}
+                <span className="text-[14.5px] font-extrabold truncate">
+                  {openFriend.displayName}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Conversation settings"
+                  className={`p-1.5 rounded-[7px] transition-colors cursor-pointer ${
+                    isDark ? 'hover:bg-[#2A3142] text-[#D1D5DB]' : 'hover:bg-[#F2F4F5] text-[#232527]'
+                  }`}
+                >
+                  <img
+                    src="/assets/ui/icon-gear.png"
+                    alt=""
+                    draggable={false}
+                    className={`w-[18px] h-[18px] object-contain ${isDark ? 'brightness-0 invert' : ''}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenFriendId(null)}
+                  aria-label="Close chat"
+                  className={`p-1.5 rounded-[7px] transition-colors cursor-pointer ${
+                    isDark ? 'hover:bg-[#2A3142] text-[#D1D5DB]' : 'hover:bg-[#F2F4F5] text-[#232527]'
+                  }`}
+                >
+                  <X className="w-[18px] h-[18px]" strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+
+            {/* Conversation Body */}
+            <div className="h-[270px] overflow-y-auto px-3.5 py-3 flex flex-col">
+              {/* Friend Profile Header Card */}
+              <div className="flex items-center gap-2.5 mb-2.5">
+                {renderFriendAvatar(openFriend, 38)}
+                <div className="min-w-0">
+                  <div className="text-[14px] font-semibold truncate">{openFriend.displayName}</div>
+                  <div
+                    className={`text-[12.5px] truncate ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                    }`}
+                  >
+                    @{openFriend.username}
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-[14.5px] font-extrabold leading-snug mb-1.5">
+                First conversation with {openFriend.displayName}
+              </div>
+              <p
+                className={`text-[12.5px] leading-[1.42] mb-4 ${
+                  isDark ? 'text-[#D1D5DB]' : 'text-[#393B3D]'
+                }`}
+              >
+                Be careful when you chat with strangers. Don&apos;t share personal info or move to
+                another chat app. You can block or report anyone from their profile.
+              </p>
+
+              <div
+                className={`text-center text-[11px] font-semibold mb-3 tabular-nums ${
+                  isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                }`}
+              >
+                {activeMessages[0]?.time ?? nowTime}
+              </div>
+
+              {/* Messages */}
+              {activeMessages.length > 0 && (
+                <div className="space-y-2 mt-1">
+                  {activeMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
+                    >
+                      <div
+                        className={`max-w-[85%] px-3 py-1.5 rounded-[12px] text-[12.5px] leading-snug break-words ${
+                          msg.sender === 'me'
+                            ? 'bg-[#335FFF] text-white'
+                            : isDark
+                              ? 'bg-[#252D3F] text-[#F3F4F6]'
+                              : 'bg-[#F0F1F4] text-[#232527]'
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {activeMessages.length === 0 && (
+                <p
+                  className={`mt-auto pt-4 text-center text-[11.5px] font-semibold leading-[1.38] ${
+                    isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                  }`}
+                >
+                  If {openFriend.displayName} is someone you know and trust, add them as a Trusted
+                  Friend to begin chatting.
+                </p>
+              )}
+            </div>
+
+            {/* Compose Input */}
+            <form onSubmit={handleSubmit} className="px-3 pb-3 pt-1.5 shrink-0">
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Send a message"
+                aria-label={`Send a message to ${openFriend.displayName}`}
+                className={`w-full h-[38px] px-4 rounded-full border text-[13px] focus:outline-none transition-colors ${
+                  isDark
+                    ? 'bg-[#11141B] border-[#31384A] text-white placeholder-[#9CA3AF] focus:border-[#335FFF]'
+                    : 'bg-white border-[#D7DAE0] text-[#202225] placeholder-[#8E939D] focus:border-[#335FFF]'
+                }`}
+              />
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Chat List Panel */}
       <div
-        className={`rblx-mali-modal border border-b-0 rounded-t-[8px] shadow-[0_-2px_10px_rgba(0,0,0,0.08)] ${
+        className={`${
+          forceMobile ? 'w-[228px]' : 'w-[244px] sm:w-[292px]'
+        } rblx-mali-modal border border-b-0 rounded-t-[14px] shadow-[0_-2px_18px_rgba(0,0,0,0.12)] overflow-hidden ${
           isDark
             ? 'bg-[#171B24] border-[#2A3142]'
-            : 'bg-[#f7f7f8] border-[#e2e3e8]'
+            : 'bg-white border-[#E2E3E8]'
         }`}
       >
         <div
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => setListOpen((v) => !v)}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              setExpanded((v) => !v);
+              setListOpen((v) => !v);
             }
           }}
-          className={`h-[44px] px-4 flex items-center justify-between cursor-pointer rounded-t-[8px] transition-colors ${
-            isDark ? 'hover:bg-[#1E2330]' : 'hover:bg-[#efeff2]'
+          className={`h-[44px] px-4 flex items-center justify-between cursor-pointer transition-colors ${
+            isDark ? 'hover:bg-[#1E2330]' : 'hover:bg-[#F7F7F8]'
           }`}
         >
-          <span className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#202225]'}`}>
+          <span className={`text-[15px] font-extrabold ${isDark ? 'text-white' : 'text-[#202225]'}`}>
             Chat
           </span>
           <span className={`flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-[#232527]'}`}>
-            {expanded ? (
-              <ChevronDown className="w-4 h-4" />
-            ) : (
-              <img
-                src="/assets/ui/icon-chat-compose.png"
-                alt=""
-                className={`w-[18px] h-[18px] object-contain select-none ${
-                  isDark ? 'brightness-0 invert' : ''
-                }`}
-                draggable={false}
-              />
-            )}
+            <img
+              src="/assets/ui/icon-chat-compose.png"
+              alt=""
+              className={`w-[18px] h-[18px] object-contain select-none ${
+                isDark ? 'brightness-0 invert' : ''
+              }`}
+              draggable={false}
+            />
           </span>
         </div>
 
         <AnimatePresence>
-          {expanded && activeThread && (
+          {listOpen && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              className={`border-t overflow-hidden ${
-                isDark ? 'border-[#2A3142] bg-[#11141B]' : 'border-[#E5E7EB] bg-white'
-              }`}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="overflow-hidden"
             >
-              {/* Thread switcher */}
-              <div
-                className={`flex items-center gap-1 px-2 py-1.5 border-b ${
-                  isDark ? 'border-[#242936] bg-[#141821]' : 'border-[#F0F1F3] bg-[#F8F9FA]'
-                }`}
-              >
-                {threads.map((thread) => (
-                  <button
-                    key={thread.id}
-                    type="button"
-                    onClick={() => setActiveThreadId(thread.id)}
-                    className={`px-2 py-1 rounded-[6px] text-[11.5px] font-semibold truncate cursor-pointer transition-colors ${
-                      thread.id === activeThread.id
-                        ? isDark
-                          ? 'bg-[#222836] text-white border border-[#2F374A]'
-                          : 'bg-white text-[#202225] shadow-xs border border-[#E5E7EB]'
-                        : isDark
-                          ? 'text-[#9CA3AF] hover:text-white'
-                          : 'text-[#606266] hover:text-[#202225]'
+              {/* Search for friends */}
+              <div className="px-3 pb-2.5 pt-0.5">
+                <div
+                  className={`flex items-center gap-2 h-[36px] px-3 rounded-[9px] border ${
+                    isDark
+                      ? 'bg-[#11141B] border-[#31384A]'
+                      : 'bg-white border-[#AEB4BE]'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`w-[16px] h-[16px] shrink-0 ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#393B3D]'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search for friends"
+                    aria-label="Search for friends"
+                    className={`w-full bg-transparent text-[13.5px] focus:outline-none ${
+                      isDark
+                        ? 'text-white placeholder-[#9CA3AF]'
+                        : 'text-[#202225] placeholder-[#75777A]'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* Friends List */}
+              <div className="max-h-[290px] overflow-y-auto px-1.5 pb-2">
+                {visibleFriends.length === 0 ? (
+                  <div
+                    className={`px-3 py-6 text-center text-[13px] ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                     }`}
                   >
-                    {thread.username}
-                  </button>
-                ))}
-              </div>
-
-              {/* Messages */}
-              <div className="h-[180px] overflow-y-auto p-2.5 space-y-2">
-                {activeThread.activity && (
-                  <div className="text-[11px] text-[#335FFF] font-medium text-center pb-1">
-                    {activeThread.activity}
+                    {friends.length === 0
+                      ? 'No friends added yet.'
+                      : 'No matching friends found.'}
                   </div>
+                ) : (
+                  visibleFriends.map((friend) => {
+                    const thread = getThreadForFriend(friend);
+                    const lastMsg = thread?.messages[thread.messages.length - 1];
+                    const selected = openFriendId === friend.id;
+                    return (
+                      <button
+                        key={friend.id}
+                        type="button"
+                        onClick={() => setOpenFriendId(friend.id)}
+                        className={`w-full px-2.5 py-2 rounded-[9px] flex items-center gap-2.5 text-left transition-colors cursor-pointer ${
+                          selected
+                            ? isDark
+                              ? 'bg-[#222836]'
+                              : 'bg-[#F0F1F4]'
+                            : isDark
+                              ? 'hover:bg-[#1E2330]'
+                              : 'hover:bg-[#F5F6F8]'
+                        }`}
+                      >
+                        {renderFriendAvatar(friend, 38)}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[14px] font-medium truncate ${
+                                isDark ? 'text-white' : 'text-[#202225]'
+                              }`}
+                            >
+                              {friend.displayName}
+                            </span>
+                            <span
+                              className={`text-[11.5px] shrink-0 tabular-nums ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              {lastMsg?.time ?? nowTime}
+                            </span>
+                          </div>
+                          {lastMsg && (
+                            <div
+                              className={`text-[12.5px] truncate mt-0.5 ${
+                                isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                              }`}
+                            >
+                              {lastMsg.text}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
-                {activeThread.messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[85%] px-2.5 py-1.5 rounded-[10px] text-[12px] leading-snug ${
-                        msg.sender === 'me'
-                          ? 'bg-[#335FFF] text-white'
-                          : isDark
-                            ? 'bg-[#1F2533] text-[#F3F4F6]'
-                            : 'bg-[#F2F4F5] text-[#232527]'
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
-                  </div>
-                ))}
               </div>
-
-              {/* Compose */}
-              <form
-                onSubmit={handleSubmit}
-                className={`flex items-center gap-1.5 p-2 border-t ${
-                  isDark ? 'border-[#242936]' : 'border-[#E5E7EB]'
-                }`}
-              >
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Say something..."
-                  className={`flex-1 h-[30px] px-2.5 text-[12px] rounded-[7px] focus:outline-none focus:ring-1 focus:ring-[#335FFF] ${
-                    isDark
-                      ? 'bg-[#1D222E] text-white placeholder-[#9CA3AF] focus:bg-[#171B24]'
-                      : 'bg-[#F2F4F5] text-[#202225] focus:bg-white'
-                  }`}
-                />
-                <button
-                  type="submit"
-                  aria-label="Send message"
-                  className="w-[30px] h-[30px] flex items-center justify-center rounded-[7px] bg-[#335FFF] hover:bg-[#274FE0] text-white cursor-pointer"
-                >
-                  <SendPlaneIcon className="w-3.5 h-3.5" />
-                </button>
-              </form>
             </motion.div>
           )}
         </AnimatePresence>

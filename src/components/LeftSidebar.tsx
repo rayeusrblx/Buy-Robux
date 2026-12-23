@@ -331,7 +331,7 @@ export function LeftSidebar({
               exit={{ x: -280 }}
               transition={{ type: 'spring', stiffness: 420, damping: 36 }}
               className={`relative z-10 w-[268px] max-w-[82vw] h-full overflow-y-auto shadow-[8px_0_28px_rgba(0,0,0,0.22)] flex flex-col select-none ${
-                isDark ? 'bg-[#11141B] text-[#F3F4F6]' : 'bg-white text-[#232527]'
+                isDark ? 'bg-[#11141B] text-[#F3F4F6]' : 'bg-[var(--rblx-page-bg)] text-[#232527]'
               }`}
             >
               {renderSidebarInner(true)}

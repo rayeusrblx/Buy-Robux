@@ -17,7 +17,7 @@ export type GiftButtonColor = 'green' | 'white';
 
 export type BuyRobuxUiStyle = 'classic' | 'glass';
 
-export type FeaturedBundleId = 'korblox-deathspeaker' | 'headless-horseman';
+export type FeaturedBundleId = 'korblox-deathspeaker' | 'headless-horseman' | '8-bit-royal-crown';
 
 export type DevicePreviewMode = 'pc' | 'ipad' | 'mobile';
 
@@ -30,6 +30,8 @@ export type GiftBundleOptionStyle = 'direct' | 'choose-option';
 export type SendRobuxFlowStyle = 'standard' | 'pls-donate';
 
 export type ProfilePresenceStatus = 'online' | 'in-game' | 'studio';
+
+export type AgeCheckMode = 'kids' | 'select' | 'normal';
 
 export type BonusBannerId =
   | 'adopt-me'

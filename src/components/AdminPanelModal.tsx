@@ -35,9 +35,17 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
+import {
+  RobloxKidsBadge,
+  RobloxPlusHexIcon,
+  RobloxSelectBadge,
+  RobloxWordmark,
+  RobuxCoinIcon,
+  VerifiedBadgeIcon,
+} from './RobloxIcons';
 import { playTourSound } from './OnboardingTour';
 import {
+  AgeCheckMode,
   BONUS_BANNER_PRESETS,
   BonusBannerId,
   BuyRobuxUiStyle,
@@ -122,6 +130,8 @@ export interface AdminPanelModalProps {
   onToggleRobloxPlusBadge: (val: boolean) => void;
   profilePresenceStatus: ProfilePresenceStatus;
   onChangeProfilePresenceStatus: (status: ProfilePresenceStatus) => void;
+  ageCheckMode: AgeCheckMode;
+  onChangeAgeCheckMode: (mode: AgeCheckMode) => void;
   onChangeTheme: (theme: 'light' | 'dark') => void;
   onToggleCompactBalance: (val: boolean) => void;
   onSyncFromRoblox: (query: string) => Promise<void>;
@@ -356,6 +366,8 @@ export function AdminPanelModal({
   onToggleRobloxPlusBadge,
   profilePresenceStatus,
   onChangeProfilePresenceStatus,
+  ageCheckMode,
+  onChangeAgeCheckMode,
   onChangeTheme,
   onToggleCompactBalance,
   onSyncFromRoblox,
@@ -929,6 +941,100 @@ export function AdminPanelModal({
                             <span className="flex items-center gap-2.5">
                               <ProfilePresenceIcon status={opt.id} size="sm" />
                               <span className="text-[13px] font-semibold">{opt.label}</span>
+                            </span>
+                            {selected && (
+                              <span className="w-[18px] h-[18px] rounded-full bg-[#335FFF] text-white flex items-center justify-center shrink-0">
+                                <Check className="w-[11px] h-[11px]" strokeWidth={3} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Age Check (Roblox Kids / Roblox Select / Normal Roblox) */}
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <div className="text-[13.5px] font-bold">Age Check</div>
+                      <div
+                        className={`text-[12px] ${
+                          isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                        }`}
+                      >
+                        Choose your Roblox Kids, Roblox Select, or Normal Roblox look
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      {(
+                        [
+                          {
+                            id: 'kids',
+                            label: 'Roblox Kids',
+                            description: 'Blue theme background with the KIDS badge',
+                          },
+                          {
+                            id: 'select',
+                            label: 'Roblox Select',
+                            description: 'Normal any color theme with the SELECT badge',
+                          },
+                          {
+                            id: 'normal',
+                            label: 'Normal Roblox',
+                            description: 'Normal theme with no SELECT or KIDS badge',
+                          },
+                        ] as { id: AgeCheckMode; label: string; description: string }[]
+                      ).map((opt) => {
+                        const selected = ageCheckMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeAgeCheckMode(opt.id)}
+                            className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-[10px] border text-left transition-colors cursor-pointer ${
+                              selected
+                                ? isDark
+                                  ? 'bg-[#1D2842] border-[#335FFF] text-white'
+                                  : 'bg-[#EEF3FF] border-[#335FFF] text-[#202225]'
+                                : isDark
+                                  ? 'bg-[#171B24] border-[#2A3142] text-[#E5E7EB] hover:bg-[#1E2431]'
+                                  : 'bg-[#F8F9FB] border-[#E2E4EA] text-[#202225] hover:bg-[#F0F2F5]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`inline-flex items-center justify-center shrink-0 rounded-[7px] px-2 h-[24px] min-w-[54px] ${
+                                  opt.id === 'kids'
+                                    ? 'bg-[#2A60FF]'
+                                    : isDark
+                                      ? 'bg-[#111520] border border-[#2D3548]'
+                                      : 'bg-white border border-[#E2E4EA]'
+                                }`}
+                              >
+                                {opt.id === 'kids' ? (
+                                  <RobloxKidsBadge compact />
+                                ) : opt.id === 'select' ? (
+                                  <RobloxSelectBadge compact isDark={isDark} />
+                                ) : (
+                                  <RobloxWordmark
+                                    className={`text-[9.5px] ${
+                                      isDark ? 'text-white' : 'text-[#202225]'
+                                    }`}
+                                  />
+                                )}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block text-[13px] font-semibold leading-tight">
+                                  {opt.label}
+                                </span>
+                                <span
+                                  className={`block text-[11px] leading-snug mt-0.5 ${
+                                    isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                                  }`}
+                                >
+                                  {opt.description}
+                                </span>
+                              </span>
                             </span>
                             {selected && (
                               <span className="w-[18px] h-[18px] rounded-full bg-[#335FFF] text-white flex items-center justify-center shrink-0">
@@ -3798,7 +3904,7 @@ export function AdminPanelModal({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Option 1: Korblox Deathspeaker */}
                   <button
                     type="button"
@@ -3907,6 +4013,63 @@ export function AdminPanelModal({
                           />
                           <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
                             31,000
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Option 3: 8-Bit Royal Crown */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeFeaturedBundle('8-bit-royal-crown');
+                      onShowToast('Marketplace item switched to 8-Bit Royal Crown.');
+                    }}
+                    className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+                      featuredBundle === '8-bit-royal-crown'
+                        ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                        : isDark
+                          ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                          : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-bold">8-Bit Royal Crown</span>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          featuredBundle === '8-bit-royal-crown'
+                            ? 'bg-[#2558FF] text-white'
+                            : isDark
+                              ? 'bg-[#222836] text-[#9CA3AF]'
+                              : 'bg-[#eef0f4] text-[#606266]'
+                        }`}
+                      >
+                        {featuredBundle === '8-bit-royal-crown' ? 'Selected' : '39,997 R$'}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`rounded-[10px] p-3 flex items-center gap-3 ${
+                        isDark ? 'bg-[#11141B]' : 'bg-[#EDEEF1]'
+                      }`}
+                    >
+                      <img
+                        src="/assets/aistudio/IMG_20261222_235036_21806287.jpg"
+                        alt="8-Bit Royal Crown"
+                        draggable={false}
+                        className="w-[54px] h-[54px] object-contain rounded-[6px] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold truncate">8-Bit Royal Crown</div>
+                        <div className="mt-1 inline-flex items-center gap-1.5">
+                          <RobuxCoinIcon
+                            className={`w-[14px] h-[14px] ${
+                              isDark ? 'brightness-0 invert' : ''
+                            }`}
+                          />
+                          <span className="font-['Montserrat',sans-serif] text-[13px] font-bold tabular-nums">
+                            39,997
                           </span>
                         </div>
                       </div>

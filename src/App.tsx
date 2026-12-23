@@ -14,6 +14,7 @@ import {
 import {
   BuyRobuxPackageModal,
   ChatDrawer,
+  ChatFriendEntry,
   CheckoutModal,
   FriendRequestsModal,
   InfoModal,
@@ -56,6 +57,7 @@ import {
   TiktokOverlayType,
 } from './components/TiktokOverlayLayer';
 import {
+  AgeCheckMode,
   BONUS_BANNER_PRESETS,
   BonusBannerId,
   BuyRobuxUiStyle,
@@ -174,6 +176,7 @@ export default function App() {
   const [transactionsViewOpen, setTransactionsViewOpen] = useState<boolean>(false);
   const [profileViewOpen, setProfileViewOpen] = useState<boolean>(false);
   const [profilePresenceStatus, setProfilePresenceStatus] = useState<ProfilePresenceStatus>('online');
+  const [ageCheckMode, setAgeCheckMode] = useState<AgeCheckMode>('select');
   const [profileBioOverride, setProfileBioOverride] = useState<string | null>(null);
   const [tiktokItems, setTiktokItems] = useState<TiktokOverlayItem[]>([]);
   const [tiktokLocked, setTiktokLocked] = useState<boolean>(false);
@@ -232,11 +235,17 @@ export default function App() {
   const activeBonusBanner =
     BONUS_BANNER_PRESETS.find((b) => b.id === bonusBanner) ?? BONUS_BANNER_PRESETS[0];
 
-  const isDark = colorTheme === 'dark';
+  const isKids = ageCheckMode === 'kids';
+  const effectiveColorTheme: 'light' | 'dark' = isKids ? 'light' : colorTheme;
+  const isDark = effectiveColorTheme === 'dark';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-page-bg', isDark ? 'white' : pageBgTheme);
   }, [isDark, pageBgTheme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-age-mode', ageCheckMode);
+  }, [ageCheckMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-ui-mode', uiDesignMode);
@@ -741,22 +750,39 @@ export default function App() {
     setFriendRequests((prev) => prev.filter((r) => r.id !== id));
   };
 
-  const handleSendChatMessage = (threadId: string, text: string) => {
+  const handleSendChatMessage = (
+    threadId: string,
+    text: string,
+    friend?: ChatFriendEntry
+  ) => {
     const now = new Date();
     const time = `${now.getHours().toString().padStart(2, '0')}:${now
       .getMinutes()
       .toString()
       .padStart(2, '0')}`;
-    setChatThreads((prev) =>
-      prev.map((t) =>
-        t.id === threadId
-          ? {
-              ...t,
-              messages: [...t.messages, { id: `m-${Date.now()}`, sender: 'me', text, time }],
-            }
-          : t
-      )
-    );
+    setChatThreads((prev) => {
+      const exists = prev.some((t) => t.id === threadId);
+      if (exists) {
+        return prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                messages: [...t.messages, { id: `m-${Date.now()}`, sender: 'me', text, time }],
+              }
+            : t
+        );
+      }
+      if (!friend) return prev;
+      return [
+        ...prev,
+        {
+          id: threadId,
+          username: friend.username,
+          status: 'online',
+          messages: [{ id: `m-${Date.now()}`, sender: 'me', text, time }],
+        },
+      ];
+    });
   };
 
   const handleSelectSidebarNav = (id: SidebarNavId) => {
@@ -922,6 +948,7 @@ export default function App() {
   const appShell = (
     <div
       data-page-bg={isDark ? 'white' : pageBgTheme}
+      data-age-mode={ageCheckMode}
       data-ui-mode={uiDesignMode}
       className={`${
         deviceMode === 'pc' ? 'min-h-screen w-full' : 'w-full h-full relative transform-gpu'
@@ -946,7 +973,7 @@ export default function App() {
       <KeyAccessGate
         open={!isWebsiteUnlocked}
         accessKeys={accessKeys}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         lockNotice={lockNotice}
         fakeDeleted={fakeDeleted}
         adminAuthenticated={Boolean(adminKeyId)}
@@ -1046,7 +1073,8 @@ export default function App() {
         avatarUrl={avatarUrl}
         verifiedBadge={verifiedBadge}
         robloxPlusBadge={robloxPlusBadge}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
+        ageCheckMode={ageCheckMode}
         friendRequestCount={friendRequests.length}
         gearMenuOpen={gearMenuOpen}
         onGearMenuOpenChange={setGearMenuOpen}
@@ -1113,13 +1141,15 @@ export default function App() {
               ? 'hidden'
               : 'grid md:hidden'
         } grid-cols-4 h-[38px] w-full border-b shrink-0 z-40 transition-colors ${
-          uiDesignMode === 'mali'
-            ? isDark
-              ? 'bg-[#121620]/90 border-[#263042] text-[#E5E7EB]'
-              : 'bg-white/90 border-[#dce4e0] text-[#202225]'
-            : isDark
-              ? 'bg-[#14171F] border-[#252A36] text-[#E5E7EB]'
-              : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
+          isKids
+            ? 'bg-[#2A60FF] border-[#1D4EE0] text-white'
+            : uiDesignMode === 'mali'
+              ? isDark
+                ? 'bg-[#121620]/90 border-[#263042] text-[#E5E7EB]'
+                : 'bg-white/90 border-[#dce4e0] text-[#202225]'
+              : isDark
+                ? 'bg-[#14171F] border-[#252A36] text-[#E5E7EB]'
+                : 'bg-[var(--rblx-topbar-bg)] border-[var(--rblx-topbar-border)] text-[#232527]'
         }`}
       >
         {(['Charts', 'Marketplace', 'Create', 'Robux'] as TopTab[]).map((tab) => {
@@ -1138,13 +1168,17 @@ export default function App() {
                 }
               }}
               className={`relative h-full flex items-center justify-center text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
-                isSelected
-                  ? isDark
+                isKids
+                  ? isSelected
                     ? 'font-bold text-white'
-                    : 'font-bold text-[#111213]'
-                  : isDark
-                    ? 'font-medium text-[#D1D5DB] hover:text-white'
-                    : 'font-medium text-[#232527] hover:text-[#111213]'
+                    : 'font-medium text-white/85 hover:text-white'
+                  : isSelected
+                    ? isDark
+                      ? 'font-bold text-white'
+                      : 'font-bold text-[#111213]'
+                    : isDark
+                      ? 'font-medium text-[#D1D5DB] hover:text-white'
+                      : 'font-medium text-[#232527] hover:text-[#111213]'
               }`}
             >
               <span>{tab}</span>
@@ -1152,7 +1186,7 @@ export default function App() {
                 <span
                   aria-hidden="true"
                   className={`absolute bottom-0 left-3 right-3 h-[2px] rounded-full ${
-                    isDark ? 'bg-white' : 'bg-[#202225]'
+                    isKids || isDark ? 'bg-white' : 'bg-[#202225]'
                   }`}
                 />
               )}
@@ -1178,7 +1212,7 @@ export default function App() {
           verifiedBadge={verifiedBadge}
           robloxPlusBadge={robloxPlusBadge}
           sidebarProfileStyle={sidebarProfileStyle}
-          colorTheme={colorTheme}
+          colorTheme={effectiveColorTheme}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           onOpenSwitchAccounts={() => setSwitchAccountsOpen(true)}
@@ -1388,7 +1422,7 @@ export default function App() {
               onChangeSearchQuery={(q) => setPeopleSearchQuery(q)}
               friends={adminFriends}
               pendingFriends={pendingFriendRequests}
-              colorTheme={colorTheme}
+              colorTheme={effectiveColorTheme}
               onAddFriendPerson={(person: RealRobloxPerson) => {
                 const alreadyFriend = adminFriends.some(
                   (f) => f.username.toLowerCase() === person.username.toLowerCase()
@@ -1429,7 +1463,7 @@ export default function App() {
               robuxBalance={robuxBalance}
               compactBalance={compactBalance}
               hasRobloxPlus={robloxPlusBadge}
-              colorTheme={colorTheme}
+              colorTheme={effectiveColorTheme}
               giftButtonColor={giftButtonColor}
               featuredBundle={featuredBundle}
               uiDesignMode={uiDesignMode}
@@ -1469,7 +1503,7 @@ export default function App() {
               robuxBalance={robuxBalance}
               incomingRobux={incomingRobux}
               outgoingRobux={outgoingRobux}
-              colorTheme={colorTheme}
+              colorTheme={effectiveColorTheme}
               onBuyRobuxClick={() => {
                 setTransactionsViewOpen(false);
                 setProfileViewOpen(false);
@@ -1494,7 +1528,7 @@ export default function App() {
               presenceStatus={profilePresenceStatus}
               bioOverride={profileBioOverride}
               onSaveBio={(nextBio) => setProfileBioOverride(nextBio)}
-              colorTheme={colorTheme}
+              colorTheme={effectiveColorTheme}
               onFooterLinkClick={(label) => {
                 if (label === 'Buy Gift Cards') {
                   setInfoModalMode('redeem-codes');
@@ -1577,7 +1611,7 @@ export default function App() {
 
                 {/* Section 2 & 3: Robux Tiers, Robux packages, New on Roblox (scroll carousel) & FAQ */}
                 <RobuxPackagesAndFaq
-                  colorTheme={colorTheme}
+                  colorTheme={effectiveColorTheme}
                   forceMobile={deviceMode === 'mobile'}
                   uiDesignMode={uiDesignMode}
                   onSelectPackage={(pkg) => setSelectedPackage(pkg)}
@@ -1640,7 +1674,7 @@ export default function App() {
                               plan={plan}
                               isActive={activePlanId === plan.id}
                               hasAnyActivePlan={activePlanId !== null}
-                              colorTheme={colorTheme}
+                              colorTheme={effectiveColorTheme}
                               uiDesignMode={uiDesignMode}
                               onSelect={(p) => setCheckoutPlan(p)}
                             />
@@ -1694,7 +1728,7 @@ export default function App() {
               </div>
 
               <RobloxFooter
-                colorTheme={colorTheme}
+                colorTheme={effectiveColorTheme}
                 onFooterLinkClick={(label) => {
                   if (label === 'Buy Gift Cards') {
                     setInfoModalMode('redeem-codes');
@@ -1711,7 +1745,8 @@ export default function App() {
       {/* Bottom-Right Floating Chat Bar */}
       <ChatDrawer
         threads={chatThreads}
-        colorTheme={colorTheme}
+        friends={adminFriends}
+        colorTheme={effectiveColorTheme}
         forceMobile={deviceMode === 'mobile'}
         onSendMessage={handleSendChatMessage}
       />
@@ -1722,14 +1757,14 @@ export default function App() {
       <CheckoutModal
         plan={checkoutPlan}
         activePlanId={activePlanId}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         onClose={() => setCheckoutPlan(null)}
         onConfirm={handleConfirmPlan}
       />
 
       <BuyRobuxPackageModal
         pkg={selectedPackage}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         uiStyle={buyRobuxUiStyle}
         onClose={() => setSelectedPackage(null)}
         onCreditPackage={(pkg) => {
@@ -1757,7 +1792,7 @@ export default function App() {
         plsDonateItemPrice={plsDonateItemPrice}
         plsDonateItemImageUrl={plsDonateItemImageUrl}
         tickColor={tickColor}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         onClose={() => {
           setSendRobuxOpen(false);
           setSendRobuxRecipient(null);
@@ -1778,7 +1813,7 @@ export default function App() {
         robuxBalance={robuxBalance}
         compactBalance={compactBalance}
         friends={adminFriends}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         giftBundleOptionStyle={giftBundleOptionStyle}
         onClose={() => setGiftItemTarget(null)}
         onSendGift={(item, _recipientUsername, chargedPrice) => {
@@ -1798,7 +1833,7 @@ export default function App() {
       <FriendRequestsModal
         open={friendsModalOpen}
         requests={friendRequests}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         onClose={() => setFriendsModalOpen(false)}
         onAccept={handleAcceptFriend}
         onDecline={handleDeclineFriend}
@@ -1810,7 +1845,7 @@ export default function App() {
         avatarUrl={avatarUrl}
         robuxBalance={robuxBalance}
         bonusBanner={bonusBanner}
-        colorTheme={colorTheme}
+        colorTheme={effectiveColorTheme}
         onClose={() => setInfoModalMode(null)}
         onSubscribePlus={() => setCheckoutPlan(MEMBERSHIP_PLANS[0])}
         onLogoutConfirm={() => showToast(`Logged out of ${displayName}.`)}
@@ -1867,6 +1902,17 @@ export default function App() {
           setProfilePresenceStatus(status);
           const label = status === 'in-game' ? 'In Game' : status === 'studio' ? 'Studio' : 'Online';
           showToast(`Profile status set to ${label}.`);
+        }}
+        ageCheckMode={ageCheckMode}
+        onChangeAgeCheckMode={(mode) => {
+          setAgeCheckMode(mode);
+          const label =
+            mode === 'kids'
+              ? 'Roblox Kids'
+              : mode === 'select'
+                ? 'Roblox Select'
+                : 'Normal Roblox';
+          showToast(`Age check set to ${label}.`);
         }}
         onChangeTheme={(theme) => {
           setColorTheme(theme);

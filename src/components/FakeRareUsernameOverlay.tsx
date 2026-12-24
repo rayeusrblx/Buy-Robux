@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Delete,
   Eye,
   EyeOff,
   KeyRound,
+  Menu,
   Mic,
   QrCode,
   Search,
@@ -17,7 +19,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { RobloxSelectBadge, RobloxWordmark, RobuxCoinIcon, UserAvatar } from './RobloxIcons';
+import {
+  RobloxTiltLogo,
+  RobloxWordmark,
+  RobuxCoinIcon,
+  UserAvatar,
+} from './RobloxIcons';
 import { RobloxProfileData, formatCompactCount } from './ProfileView';
 
 interface FakeRareFriend {
@@ -36,19 +43,80 @@ interface FakeRareGame {
   thumbnailUrl: string | null;
 }
 
+interface SavedFakeRareAccount {
+  id: number;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  lastUsedAt: number;
+}
+
 interface FakeRareUsernameOverlayProps {
   open: boolean;
   onExit: () => void;
 }
 
-type FakeRareStep = 'username' | 'password' | 'loading' | 'home';
+type FakeRareStep = 'accounts' | 'username' | 'password' | 'loading' | 'home' | 'logout-loading';
+
+const RECENT_ACCOUNTS_STORAGE_KEY = 'rblx-plus-fake-rare-recent-accounts';
 
 const RECOMMENDED_GAMES = [
   { id: 'rec-1', title: 'RIVALS', thumb: '/assets/ui/login-tiles/3365661357.png' },
-  { id: 'rec-2', title: 'Adopt Me!', thumb: '/assets/ui/login-tiles/383310974.png' },
-  { id: 'rec-3', title: 'Brookhaven RP', thumb: '/assets/ui/login-tiles/4777817887.png' },
+  { id: 'rec-2', title: 'Driving Empire', thumb: '/assets/ui/login-tiles/4777817887.png' },
+  { id: 'rec-3', title: 'Adopt Me!', thumb: '/assets/ui/login-tiles/383310974.png' },
   { id: 'rec-4', title: 'BedWars', thumb: '/assets/ui/login-tiles/2619619496.png' },
 ];
+
+function loadSavedAccounts(): SavedFakeRareAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_ACCOUNTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedFakeRareAccount =>
+        Boolean(item) &&
+        typeof item.id === 'number' &&
+        typeof item.username === 'string' &&
+        typeof item.displayName === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+// --- Brand Icons ---
+function AppleLogoIcon({ className = 'w-[19px] h-[19px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+    </svg>
+  );
+}
+
+function GoogleLogoIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.45c-.24 1.26-.96 2.33-2.04 3.05l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.42-.18-2.08H12z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 22c2.74 0 5.04-.91 6.72-2.46l-3.3-2.56c-.91.61-2.08.97-3.42.97-2.63 0-4.86-1.78-5.65-4.17H2.94v2.64C4.61 19.74 8.03 22 12 22z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6.35 13.78A5.99 5.99 0 0 1 6.04 12c0-.62.11-1.22.31-1.78V7.58H2.94A9.99 9.99 0 0 0 2 12c0 1.61.39 3.13 1.08 4.42l3.27-2.64z"
+      />
+      <path
+        fill="#4285F4"
+        d="M12 6.05c1.49 0 2.83.51 3.88 1.52l2.91-2.91C17.03 3.04 14.74 2 12 2 8.03 2 4.61 4.26 2.94 7.58l3.41 2.64C7.14 7.83 9.37 6.05 12 6.05z"
+      />
+    </svg>
+  );
+}
 
 // --- Loud Crunchy Mechanical Keyboard Sound (Web Audio API) ---
 let sharedAudioCtx: AudioContext | null = null;
@@ -90,7 +158,6 @@ function playCrunchyKeySound(): void {
   const now = ctx.currentTime;
   const noiseBuf = getNoiseBuffer(ctx);
 
-  // Limiter/compressor so it sounds loud and punchy without harsh clipping
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.setValueAtTime(-10, now);
   comp.knee.setValueAtTime(12, now);
@@ -99,7 +166,6 @@ function playCrunchyKeySound(): void {
   comp.release.setValueAtTime(0.06, now);
   comp.connect(ctx.destination);
 
-  // 1. Sharp crunchy click transient (bandpass noise burst)
   const snapSrc = ctx.createBufferSource();
   snapSrc.buffer = noiseBuf;
   const snapFilter = ctx.createBiquadFilter();
@@ -115,7 +181,6 @@ function playCrunchyKeySound(): void {
   snapSrc.start(now);
   snapSrc.stop(now + 0.048);
 
-  // 2. High crisp mechanical leaf crunch
   const crunchSrc = ctx.createBufferSource();
   crunchSrc.buffer = noiseBuf;
   const crunchFilter = ctx.createBiquadFilter();
@@ -131,7 +196,6 @@ function playCrunchyKeySound(): void {
   crunchSrc.start(now + 0.01);
   crunchSrc.stop(now + 0.05);
 
-  // 3. Loud bottom-out woody thock
   const thockOsc = ctx.createOscillator();
   thockOsc.type = 'triangle';
   thockOsc.frequency.setValueAtTime(210 + Math.random() * 45, now);
@@ -145,7 +209,7 @@ function playCrunchyKeySound(): void {
   thockOsc.stop(now + 0.055);
 }
 
-// --- Custom See-Through Keyboard (Exact order from reference screenshot) ---
+// --- Fully Invisible Working Custom Keyboard ---
 const ALPHA_ROW_1 = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 const ALPHA_ROW_2 = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'];
 const ALPHA_ROW_3 = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
@@ -154,7 +218,7 @@ const SYM_ROW_1 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const SYM_ROW_2 = ['@', '#', '£', '_', '&', '-', '+', '(', ')', '/'];
 const SYM_ROW_3 = ['*', '"', "'", ':', ';', '!', '?'];
 
-function SeeThroughKeyboard({
+function InvisibleCustomKeyboard({
   open,
   onInsert,
   onBackspace,
@@ -193,49 +257,40 @@ function SeeThroughKeyboard({
       aria-label="Custom keyboard"
     >
       <div className="max-w-[780px] mx-auto space-y-[7px]">
-        {/* Row 1: q w e r t y u i o p */}
         <div className="grid grid-cols-10 gap-[5px] sm:gap-[6px]">
-          {row1.map((k) => {
-            const label = !numbersMode && shifted ? k.toUpperCase() : k;
-            return (
-              <button
-                key={k}
-                type="button"
-                data-crunchy-key="true"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleChar(k)}
-                className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
-              >
-                {label}
-              </button>
-            );
-          })}
+          {row1.map((k) => (
+            <button
+              key={k}
+              type="button"
+              data-crunchy-key="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleChar(k)}
+              className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
+            >
+              {!numbersMode && shifted ? k.toUpperCase() : k}
+            </button>
+          ))}
         </div>
 
-        {/* Row 2: a s d f g h j k l */}
         <div
           className={`grid gap-[5px] sm:gap-[6px] ${
             numbersMode ? 'grid-cols-10' : 'grid-cols-9 px-[4.8%]'
           }`}
         >
-          {row2.map((k) => {
-            const label = !numbersMode && shifted ? k.toUpperCase() : k;
-            return (
-              <button
-                key={k}
-                type="button"
-                data-crunchy-key="true"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleChar(k)}
-                className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
-              >
-                {label}
-              </button>
-            );
-          })}
+          {row2.map((k) => (
+            <button
+              key={k}
+              type="button"
+              data-crunchy-key="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleChar(k)}
+              className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
+            >
+              {!numbersMode && shifted ? k.toUpperCase() : k}
+            </button>
+          ))}
         </div>
 
-        {/* Row 3: Shift | z x c v b n m | Backspace */}
         <div className="flex items-center gap-[5px] sm:gap-[6px]">
           <button
             type="button"
@@ -249,43 +304,24 @@ function SeeThroughKeyboard({
               }
             }}
             aria-label={numbersMode ? 'Letters' : 'Shift'}
-            className={`${keyBaseClass} w-[13.5%] h-[44px] sm:h-[48px] shrink-0 ${
-              shifted && !numbersMode ? '!bg-white/36 !border-white/45' : ''
-            }`}
+            className={`${keyBaseClass} w-[13.5%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            {numbersMode ? (
-              <span className="text-[13px] font-semibold">=\\&lt;</span>
-            ) : (
-              <svg
-                viewBox="0 0 24 24"
-                className="w-[21px] h-[21px]"
-                fill={shifted ? 'currentColor' : 'none'}
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 4L4.5 12H9V19H15V12H19.5L12 4Z" />
-              </svg>
-            )}
+            Shift
           </button>
 
           <div className="flex-1 grid grid-cols-7 gap-[5px] sm:gap-[6px]">
-            {row3.map((k) => {
-              const label = !numbersMode && shifted ? k.toUpperCase() : k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  data-crunchy-key="true"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleChar(k)}
-                  className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+            {row3.map((k) => (
+              <button
+                key={k}
+                type="button"
+                data-crunchy-key="true"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleChar(k)}
+                className={`${keyBaseClass} h-[44px] sm:h-[48px] text-[19px] font-medium`}
+              >
+                {!numbersMode && shifted ? k.toUpperCase() : k}
+              </button>
+            ))}
           </div>
 
           <button
@@ -296,11 +332,10 @@ function SeeThroughKeyboard({
             aria-label="Backspace"
             className={`${keyBaseClass} w-[13.5%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            <Delete className="w-[21px] h-[21px]" strokeWidth={1.9} />
+            <Delete className="w-[21px] h-[21px]" />
           </button>
         </div>
 
-        {/* Row 4: 123 | Smiley | Mic/, | < English (UK) > | ,!?/. | Checkmark */}
         <div className="flex items-center gap-[5px] sm:gap-[6px]">
           <button
             type="button"
@@ -320,7 +355,7 @@ function SeeThroughKeyboard({
             aria-label="Emoji"
             className={`${keyBaseClass} w-[10%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            <Smile className="w-[20px] h-[20px]" strokeWidth={1.8} />
+            <Smile className="w-[20px] h-[20px]" />
           </button>
 
           <button
@@ -329,10 +364,9 @@ function SeeThroughKeyboard({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsert(',')}
             aria-label="Comma"
-            className={`${keyBaseClass} w-[9.5%] h-[44px] sm:h-[48px] flex-col leading-none shrink-0 gap-0.5`}
+            className={`${keyBaseClass} w-[9.5%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            <Mic className="w-[12px] h-[12px] opacity-85" strokeWidth={2} />
-            <span className="text-[15px] font-medium">,</span>
+            <Mic className="w-[12px] h-[12px]" />
           </button>
 
           <button
@@ -341,11 +375,9 @@ function SeeThroughKeyboard({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsert(' ')}
             aria-label="Space"
-            className={`${keyBaseClass} flex-1 h-[44px] sm:h-[48px] px-2.5 justify-between text-[14px] font-medium`}
+            className={`${keyBaseClass} flex-1 h-[44px] sm:h-[48px]`}
           >
-            <ChevronLeft className="w-[15px] h-[15px] opacity-70" />
-            <span className="truncate">English (UK)</span>
-            <ChevronRight className="w-[15px] h-[15px] opacity-70" />
+            English (UK)
           </button>
 
           <button
@@ -354,10 +386,9 @@ function SeeThroughKeyboard({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onInsert('.')}
             aria-label="Period"
-            className={`${keyBaseClass} w-[9.5%] h-[44px] sm:h-[48px] flex-col leading-none shrink-0 gap-0.5`}
+            className={`${keyBaseClass} w-[9.5%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            <span className="text-[10px] opacity-80">,!?</span>
-            <span className="text-[15px] font-medium">.</span>
+            .
           </button>
 
           <button
@@ -371,7 +402,7 @@ function SeeThroughKeyboard({
             aria-label="Confirm"
             className={`${keyBaseClass} w-[13.5%] h-[44px] sm:h-[48px] shrink-0`}
           >
-            <Check className="w-[21px] h-[21px]" strokeWidth={2.3} />
+            <Check className="w-[21px] h-[21px]" />
           </button>
         </div>
       </div>
@@ -380,7 +411,10 @@ function SeeThroughKeyboard({
 }
 
 export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverlayProps) {
-  const [step, setStep] = useState<FakeRareStep>('username');
+  const [step, setStep] = useState<FakeRareStep>('accounts');
+  const [recentAccounts, setRecentAccounts] = useState<SavedFakeRareAccount[]>(loadSavedAccounts);
+  const [manageMode, setManageMode] = useState(false);
+
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -394,17 +428,42 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
   const [friendsCount, setFriendsCount] = useState<number>(0);
   const [userGames, setUserGames] = useState<FakeRareGame[]>([]);
   const [assetPrices, setAssetPrices] = useState<Record<string, number | null>>({});
+
+  const [homeSubTab, setHomeSubTab] = useState<'for-you' | 'charts'>('for-you');
+  const [menuDrawerOpen, setMenuDrawerOpen] = useState(false);
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
-  const [homeTab, setHomeTab] = useState<'home' | 'more'>('home');
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
   const spinTimerRef = useRef<number | null>(null);
   const loadingTimerRef = useRef<number | null>(null);
 
-  // Reset state whenever opened
+  // Persist recent logged-in accounts
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_ACCOUNTS_STORAGE_KEY, JSON.stringify(recentAccounts));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [recentAccounts]);
+
+  const recordRecentAccount = useCallback((p: RobloxProfileData) => {
+    setRecentAccounts((prev) => {
+      const nextEntry: SavedFakeRareAccount = {
+        id: p.id,
+        username: p.username,
+        displayName: p.displayName || p.username,
+        avatarUrl: p.avatarUrl ?? null,
+        lastUsedAt: Date.now(),
+      };
+      return [nextEntry, ...prev.filter((a) => a.id !== p.id)].slice(0, 12);
+    });
+  }, []);
+
+  // Reset UI flow when opened
   useEffect(() => {
     if (open) {
-      setStep('username');
+      setStep('accounts');
+      setManageMode(false);
       setUsernameInput('');
       setPasswordInput('');
       setShowPassword(false);
@@ -417,8 +476,9 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
       setFriendsCount(0);
       setUserGames([]);
       setAssetPrices({});
+      setHomeSubTab('for-you');
+      setMenuDrawerOpen(false);
       setProfileDrawerOpen(false);
-      setHomeTab('home');
       setLogoutModalOpen(false);
     } else {
       if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
@@ -426,7 +486,6 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
     }
   }, [open]);
 
-  // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
@@ -455,192 +514,231 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
     };
   }, [open]);
 
-  // Allow physical desktop keyboard input seamlessly while blocking native mobile keyboard
-  const handleContinueUsername = useCallback(async () => {
-    if (checkingUser) return;
-    const rawTrimmed = usernameInput.replace(/^@/, '').trim();
-    if (!rawTrimmed) return;
-
-    const clean = rawTrimmed.replace(/\s+/g, '');
-    setCheckingUser(true);
-    setErrorMsg(null);
-    setKeyboardOpen(false);
-
-    try {
-      let resolvedProfile: RobloxProfileData | null = null;
-      let sawServerError = false;
-
-      // 1) Try exact profile endpoint first
-      try {
-        const resp = await fetch(`/api/roblox/profile?query=${encodeURIComponent(clean)}`);
-        if (resp.ok) {
-          resolvedProfile = (await resp.json()) as RobloxProfileData;
-        } else if (resp.status >= 500) {
-          sawServerError = true;
+  const prefetchProfileExtras = useCallback((resolvedProfile: RobloxProfileData) => {
+    void fetch(`/api/roblox/friends?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { count?: number; data?: FakeRareFriend[] } | null) => {
+        if (json && Array.isArray(json.data)) {
+          setFriends(json.data);
+          if (typeof json.count === 'number') {
+            setFriendsCount(json.count);
+          }
         }
-      } catch {
-        sawServerError = true;
-      }
+      })
+      .catch(() => {});
 
-      // 2) Fallback to /api/roblox/user if /profile failed (e.g. route mismatch or transient error)
-      if (!resolvedProfile) {
+    void fetch(`/api/roblox/user-games?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { data?: FakeRareGame[] } | null) => {
+        if (json && Array.isArray(json.data)) {
+          setUserGames(json.data);
+        }
+      })
+      .catch(() => {});
+
+    const assetIds = resolvedProfile.currentlyWearing.slice(0, 30).map((item) => item.id);
+    if (assetIds.length > 0) {
+      void fetch('/api/roblox/asset-prices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: assetIds }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json: { prices?: Record<string, number | null> } | null) => {
+          if (json?.prices) {
+            setAssetPrices(json.prices);
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const lookupAndOpenPassword = useCallback(
+    async (rawQuery: string) => {
+      if (checkingUser) return;
+      const rawTrimmed = rawQuery.replace(/^@/, '').trim();
+      if (!rawTrimmed) return;
+
+      const clean = rawTrimmed.replace(/\s+/g, '');
+      setCheckingUser(true);
+      setErrorMsg(null);
+      setKeyboardOpen(false);
+
+      try {
+        let resolvedProfile: RobloxProfileData | null = null;
+        let sawServerError = false;
+
         try {
-          const userResp = await fetch(`/api/roblox/user?query=${encodeURIComponent(clean)}`);
-          if (userResp.ok) {
-            const u = (await userResp.json()) as {
-              id: number;
-              username: string;
-              displayName: string;
-              hasVerifiedBadge?: boolean;
-              avatarUrl?: string | null;
-              friendsCount?: number;
-            };
-            resolvedProfile = {
-              id: u.id,
-              username: u.username,
-              displayName: u.displayName || u.username,
-              hasVerifiedBadge: Boolean(u.hasVerifiedBadge),
-              description: '',
-              created: null,
-              avatarUrl: u.avatarUrl ?? null,
-              fullAvatarUrl: u.avatarUrl ?? null,
-              friendsCount: typeof u.friendsCount === 'number' ? u.friendsCount : 0,
-              followersCount: 0,
-              followingCount: 0,
-              currentlyWearing: [],
-            };
-          } else if (userResp.status >= 500) {
+          const resp = await fetch(`/api/roblox/profile?query=${encodeURIComponent(clean)}`);
+          if (resp.ok) {
+            resolvedProfile = (await resp.json()) as RobloxProfileData;
+          } else if (resp.status >= 500) {
             sawServerError = true;
           }
         } catch {
           sawServerError = true;
         }
-      }
 
-      // 3) Fallback to /api/roblox/search (supports display names or slight casing differences)
-      if (!resolvedProfile) {
-        try {
-          const searchResp = await fetch(
-            `/api/roblox/search?query=${encodeURIComponent(rawTrimmed)}`
-          );
-          if (searchResp.ok) {
-            const searchJson = (await searchResp.json()) as {
-              data?: Array<{
+        if (!resolvedProfile) {
+          try {
+            const userResp = await fetch(`/api/roblox/user?query=${encodeURIComponent(clean)}`);
+            if (userResp.ok) {
+              const u = (await userResp.json()) as {
                 id: number;
                 username: string;
                 displayName: string;
                 hasVerifiedBadge?: boolean;
                 avatarUrl?: string | null;
-              }>;
-            };
-            const list = Array.isArray(searchJson.data) ? searchJson.data : [];
-            const lower = rawTrimmed.toLowerCase();
-            const match =
-              list.find((u) => u.username.toLowerCase() === lower) ??
-              list.find((u) => u.displayName.toLowerCase() === lower);
-            if (match) {
-              const profByIdResp = await fetch(
-                `/api/roblox/profile?query=${encodeURIComponent(String(match.id))}`
-              ).catch(() => null);
-              if (profByIdResp && profByIdResp.ok) {
-                resolvedProfile = (await profByIdResp.json()) as RobloxProfileData;
-              } else {
-                resolvedProfile = {
-                  id: match.id,
-                  username: match.username,
-                  displayName: match.displayName || match.username,
-                  hasVerifiedBadge: Boolean(match.hasVerifiedBadge),
-                  description: '',
-                  created: null,
-                  avatarUrl: match.avatarUrl ?? null,
-                  fullAvatarUrl: match.avatarUrl ?? null,
-                  friendsCount: 0,
-                  followersCount: 0,
-                  followingCount: 0,
-                  currentlyWearing: [],
-                };
+                friendsCount?: number;
+              };
+              resolvedProfile = {
+                id: u.id,
+                username: u.username,
+                displayName: u.displayName || u.username,
+                hasVerifiedBadge: Boolean(u.hasVerifiedBadge),
+                description: '',
+                created: null,
+                avatarUrl: u.avatarUrl ?? null,
+                fullAvatarUrl: u.avatarUrl ?? null,
+                friendsCount: typeof u.friendsCount === 'number' ? u.friendsCount : 0,
+                followersCount: 0,
+                followingCount: 0,
+                currentlyWearing: [],
+              };
+            } else if (userResp.status >= 500) {
+              sawServerError = true;
+            }
+          } catch {
+            sawServerError = true;
+          }
+        }
+
+        if (!resolvedProfile) {
+          try {
+            const searchResp = await fetch(
+              `/api/roblox/search?query=${encodeURIComponent(rawTrimmed)}`
+            );
+            if (searchResp.ok) {
+              const searchJson = (await searchResp.json()) as {
+                data?: Array<{
+                  id: number;
+                  username: string;
+                  displayName: string;
+                  hasVerifiedBadge?: boolean;
+                  avatarUrl?: string | null;
+                }>;
+              };
+              const list = Array.isArray(searchJson.data) ? searchJson.data : [];
+              const lower = rawTrimmed.toLowerCase();
+              const match =
+                list.find((u) => u.username.toLowerCase() === lower) ??
+                list.find((u) => u.displayName.toLowerCase() === lower);
+              if (match) {
+                const profByIdResp = await fetch(
+                  `/api/roblox/profile?query=${encodeURIComponent(String(match.id))}`
+                ).catch(() => null);
+                if (profByIdResp && profByIdResp.ok) {
+                  resolvedProfile = (await profByIdResp.json()) as RobloxProfileData;
+                } else {
+                  resolvedProfile = {
+                    id: match.id,
+                    username: match.username,
+                    displayName: match.displayName || match.username,
+                    hasVerifiedBadge: Boolean(match.hasVerifiedBadge),
+                    description: '',
+                    created: null,
+                    avatarUrl: match.avatarUrl ?? null,
+                    fullAvatarUrl: match.avatarUrl ?? null,
+                    friendsCount: 0,
+                    followersCount: 0,
+                    followingCount: 0,
+                    currentlyWearing: [],
+                  };
+                }
               }
             }
+          } catch {
+            sawServerError = true;
           }
-        } catch {
-          sawServerError = true;
         }
-      }
 
-      if (!resolvedProfile) {
-        setErrorMsg(
-          sawServerError
-            ? 'Could not reach Roblox right now. Try again.'
-            : 'User not found. Enter a valid Roblox username.'
-        );
+        if (!resolvedProfile) {
+          setErrorMsg(
+            sawServerError
+              ? 'Could not reach Roblox right now. Try again.'
+              : 'User not found. Enter a valid Roblox username.'
+          );
+          setCheckingUser(false);
+          return;
+        }
+
+        setProfile(resolvedProfile);
+        setFriends([]);
+        setFriendsCount(resolvedProfile.friendsCount);
+        setUserGames([]);
+        setAssetPrices({});
+        setStep('password');
+        setPasswordInput('');
         setCheckingUser(false);
-        return;
+        prefetchProfileExtras(resolvedProfile);
+      } catch {
+        setErrorMsg('Could not reach Roblox right now. Try again.');
+        setCheckingUser(false);
       }
+    },
+    [checkingUser, prefetchProfileExtras]
+  );
 
-      setProfile(resolvedProfile);
-      setFriendsCount(resolvedProfile.friendsCount);
-      setStep('password');
-      setPasswordInput('');
-      setCheckingUser(false);
-
-      // Prefetch real friends, user-created games, and worn asset prices in the background
-      void fetch(`/api/roblox/friends?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((json: { count?: number; data?: FakeRareFriend[] } | null) => {
-          if (json && Array.isArray(json.data)) {
-            setFriends(json.data);
-            if (typeof json.count === 'number') {
-              setFriendsCount(json.count);
-            }
-          }
-        })
-        .catch(() => {});
-
-      void fetch(`/api/roblox/user-games?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: FakeRareGame[] } | null) => {
-          if (json && Array.isArray(json.data)) {
-            setUserGames(json.data);
-          }
-        })
-        .catch(() => {});
-
-      const assetIds = resolvedProfile.currentlyWearing.slice(0, 30).map((item) => item.id);
-      if (assetIds.length > 0) {
-        void fetch('/api/roblox/asset-prices', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: assetIds }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((json: { prices?: Record<string, number | null> } | null) => {
-            if (json?.prices) {
-              setAssetPrices(json.prices);
-            }
-          })
-          .catch(() => {});
-      }
-    } catch {
-      setErrorMsg('Could not reach Roblox right now. Try again.');
-      setCheckingUser(false);
-    }
-  }, [checkingUser, usernameInput]);
+  const handleContinueUsername = useCallback(async () => {
+    await lookupAndOpenPassword(usernameInput);
+  }, [lookupAndOpenPassword, usernameInput]);
 
   const handlePasswordSubmit = useCallback(() => {
     if (loggingIn || !passwordInput.length) return;
     setKeyboardOpen(false);
     setLoggingIn(true);
 
-    // Spinner inside blue button for 2 seconds -> White loading screen for 3 seconds -> Home
+    // Spinner inside blue button for 2s -> White ROBLOX loading screen for 3s -> Home
     spinTimerRef.current = window.setTimeout(() => {
+      if (profile) {
+        recordRecentAccount(profile);
+      }
       setLoggingIn(false);
       setStep('loading');
 
       loadingTimerRef.current = window.setTimeout(() => {
+        setHomeSubTab('for-you');
+        setMenuDrawerOpen(false);
+        setProfileDrawerOpen(false);
         setStep('home');
       }, 3000);
     }, 2000);
-  }, [loggingIn, passwordInput.length]);
+  }, [loggingIn, passwordInput.length, profile, recordRecentAccount]);
+
+  const handleConfirmLogout = useCallback(() => {
+    if (profile) {
+      recordRecentAccount(profile);
+    }
+    setLogoutModalOpen(false);
+    setMenuDrawerOpen(false);
+    setProfileDrawerOpen(false);
+    setStep('logout-loading');
+
+    if (loadingTimerRef.current !== null) window.clearTimeout(loadingTimerRef.current);
+    loadingTimerRef.current = window.setTimeout(() => {
+      setUsernameInput('');
+      setPasswordInput('');
+      setErrorMsg(null);
+      setKeyboardOpen(false);
+      setProfile(null);
+      setFriends([]);
+      setFriendsCount(0);
+      setUserGames([]);
+      setAssetPrices({});
+      setManageMode(false);
+      setStep('accounts');
+    }, 2500);
+  }, [profile, recordRecentAccount]);
 
   useEffect(() => {
     if (!open) return;
@@ -683,8 +781,8 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
 
   if (!open) return null;
 
-  // --- STEP 3: White ROBLOX Loading Screen (3 seconds) ---
-  if (step === 'loading') {
+  // --- LOADING SCREEN (Login & Logout) ---
+  if (step === 'loading' || step === 'logout-loading') {
     return (
       <div className="fixed inset-0 z-[120] bg-[#F5F5F5] flex flex-col items-center justify-center select-none px-6">
         <RobloxWordmark className="h-[46px] sm:h-[62px] w-auto max-w-[82vw]" />
@@ -695,88 +793,189 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
     );
   }
 
-  // --- STEP 4: Home Screen / More Screen + Profile Side Drawer ---
+  // --- INITIAL "All accounts" SCREEN (before Sign in) ---
+  if (step === 'accounts') {
+    return (
+      <div className="fixed inset-0 z-[120] bg-[#121215] text-white flex flex-col select-none overflow-y-auto">
+        {/* Top Centered ROBLOX Wordmark */}
+        <header className="h-[58px] px-4 flex items-center justify-between relative shrink-0">
+          <button
+            type="button"
+            onClick={onExit}
+            aria-label="Exit Fake Rare Username"
+            className="w-[34px] h-[34px] rounded-full hover:bg-white/10 text-white/75 hover:text-white flex items-center justify-center cursor-pointer z-10"
+          >
+            <ChevronLeft className="w-[22px] h-[22px]" strokeWidth={2} />
+          </button>
+          <div className="absolute left-1/2 -translate-x-1/2">
+            <RobloxWordmark className="h-[22px] sm:h-[24px] w-auto text-white" />
+          </div>
+          <span className="w-[34px]" />
+        </header>
+
+        <main className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-6 pt-5 pb-10 flex flex-col">
+          {/* Header Row */}
+          <div className="flex items-center justify-between mb-3.5">
+            <h1 className="text-[20px] sm:text-[22px] font-extrabold text-white tracking-[-0.015em]">
+              All accounts
+            </h1>
+            <button
+              type="button"
+              onClick={() => setManageMode((prev) => !prev)}
+              className="text-[14.5px] font-bold text-white hover:opacity-80 cursor-pointer"
+            >
+              {manageMode ? 'Done' : 'Manage'}
+            </button>
+          </div>
+
+          {/* Saved Recent Accounts Card (starts empty until you log into an account) */}
+          <div className="flex-1 min-h-[260px] rounded-[12px] bg-[#191B20] border border-white/[0.04] p-2.5 sm:p-3 flex flex-col">
+            {recentAccounts.length === 0 ? (
+              <div className="flex-1" />
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {recentAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="flex items-center justify-between gap-3 py-3 px-2 rounded-[10px] hover:bg-white/[0.04] transition-colors"
+                  >
+                    <button
+                      type="button"
+                      disabled={manageMode || checkingUser}
+                      onClick={() => {
+                        setUsernameInput(acc.username);
+                        void lookupAndOpenPassword(String(acc.id));
+                      }}
+                      className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer disabled:cursor-default"
+                    >
+                      <UserAvatar size={46} src={acc.avatarUrl ?? ''} alt={acc.displayName} />
+                      <div className="min-w-0">
+                        <div className="text-[15.5px] font-bold text-white leading-tight truncate">
+                          {acc.displayName}
+                        </div>
+                        <div className="text-[13px] text-[#9CA3AF] truncate">@{acc.username}</div>
+                      </div>
+                    </button>
+
+                    {manageMode ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRecentAccounts((prev) => prev.filter((item) => item.id !== acc.id))
+                        }
+                        className="px-3 h-[30px] rounded-[6px] bg-[#3A1E22] hover:bg-[#4F252B] text-[#FCA5A5] text-[12px] font-semibold cursor-pointer shrink-0"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <span className="px-3 h-[28px] rounded-[6px] bg-[#2D3038] text-[#D1D5DB] text-[12px] font-semibold inline-flex items-center shrink-0">
+                        Signed out
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="mt-4 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setUsernameInput('');
+                setPasswordInput('');
+                setErrorMsg(null);
+                setKeyboardOpen(false);
+                setStep('username');
+              }}
+              className="w-full h-[46px] rounded-[8px] bg-[#292B31] hover:bg-[#343740] text-white text-[15px] font-semibold cursor-pointer transition-colors"
+            >
+              Sign in to another account
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setUsernameInput('');
+                setPasswordInput('');
+                setErrorMsg(null);
+                setKeyboardOpen(false);
+                setStep('username');
+              }}
+              className="w-full h-[46px] rounded-[8px] bg-[#292B31] hover:bg-[#343740] text-white text-[15px] font-semibold cursor-pointer transition-colors"
+            >
+              Create account
+            </button>
+
+            {/* OR Divider */}
+            <div className="py-1.5 flex items-center gap-3">
+              <div className="flex-1 h-px bg-[#2A2C32]" />
+              <span className="text-[11px] font-semibold text-[#A1A5AE]">OR</span>
+              <div className="flex-1 h-px bg-[#2A2C32]" />
+            </div>
+
+            <button
+              type="button"
+              className="w-full h-[46px] rounded-[8px] bg-[#292B31] hover:bg-[#343740] text-white text-[15px] font-semibold flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+            >
+              <AppleLogoIcon className="w-[19px] h-[19px]" />
+              <span>Apple</span>
+            </button>
+
+            {/* Chrome Button (Google logo + Chrome text) right under Apple */}
+            <button
+              type="button"
+              className="w-full h-[46px] rounded-[8px] bg-[#292B31] hover:bg-[#343740] text-white text-[15px] font-semibold flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+            >
+              <GoogleLogoIcon className="w-[18px] h-[18px]" />
+              <span>Chrome</span>
+            </button>
+          </div>
+
+          <div className="mt-5 flex items-center justify-center gap-5 text-[12.5px] text-[#E5E7EB]">
+            <button type="button" className="hover:underline cursor-pointer">
+              Terms
+            </button>
+            <button type="button" className="hover:underline cursor-pointer">
+              Privacy
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // --- HOME SCREEN + LEFT 3-LINES DRAWER + PROFILE DRAWER + LOG OUT MODAL ---
   if (step === 'home' && profile) {
-    const moreTiles: Array<{
+    const friendsBadgeText =
+      friendsCount > 99 ? '99+' : friendsCount > 0 ? String(friendsCount) : null;
+
+    const drawerMenuItems: Array<{
       id: string;
       label: string;
-      badge?: number;
+      badge?: string;
       onClick?: () => void;
       icon: React.ReactNode;
     }> = [
       {
-        id: 'marketplace',
-        label: 'Marketplace',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M5 10.5H23L21 22.5H7L5 10.5Z" />
-            <path d="M10 10.5V8.5C10 6.3 11.8 4.5 14 4.5C16.2 4.5 18 6.3 18 8.5V10.5" />
-          </svg>
-        ),
-      },
-      {
-        id: 'roblox-plus',
-        label: 'Roblox Plus',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M14 3.5L23 8.7V19.3L14 24.5L5 19.3V8.7L14 3.5Z" />
-            <path d="M11 19V10H15.5C17.2 10 18.2 11 18.2 12.6C18.2 14.2 17.2 15.2 15.5 15.2H11" />
-          </svg>
-        ),
-      },
-      {
-        id: 'profile',
-        label: 'Profile',
-        onClick: () => setProfileDrawerOpen(true),
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="10.2" y="4.2" width="7.6" height="7.6" rx="1" transform="rotate(14 14 8)" />
-            <path d="M6.8 22.5L8.7 16.5C9.1 15.3 10.2 14.5 11.5 14.5H16.5C17.8 14.5 18.9 15.3 19.3 16.5L21.2 22.5H6.8Z" />
-          </svg>
-        ),
-      },
-      {
         id: 'friends',
         label: 'Friends',
-        badge: 4,
+        badge: friendsBadgeText ?? undefined,
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.1"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <rect x="7" y="5.5" width="5.8" height="5.8" rx="0.8" transform="rotate(-10 9.9 8.4)" />
-            <path d="M4.5 22L6 16.5C6.3 15.4 7.3 14.7 8.4 14.7H12C13.1 14.7 14.1 15.4 14.4 16.5L15.9 22H4.5Z" />
-            <rect x="16.5" y="7" width="4.8" height="4.8" rx="0.8" transform="rotate(12 18.9 9.4)" />
-            <path d="M16.5 15.3H20C21 15.3 21.9 15.9 22.2 16.9L23.5 22H18" />
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3.8 19L5.2 14.5C5.5 13.5 6.4 12.8 7.5 12.8H10.5C11.6 12.8 12.5 13.5 12.8 14.5L14.2 19" />
+            <circle cx="16.5" cy="9.2" r="2.2" />
+            <path d="M15.8 13.5H17.5C18.4 13.5 19.2 14.1 19.5 15L20.5 19" />
           </svg>
         ),
       },
@@ -785,20 +984,20 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         label: 'Communities',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <circle cx="14" cy="9" r="3" />
-            <path d="M9.5 22.5L10.8 16.8C11.1 15.6 12.1 14.8 13.3 14.8H14.7C15.9 14.8 16.9 15.6 17.2 16.8L18.5 22.5H9.5Z" />
-            <circle cx="7" cy="11.5" r="2.2" />
-            <path d="M4 21.5L5 17.5C5.2 16.7 5.9 16.2 6.7 16.2H8" />
-            <circle cx="21" cy="11.5" r="2.2" />
-            <path d="M24 21.5L23 17.5C22.8 16.7 22.1 16.2 21.3 16.2H20" />
+            <circle cx="12" cy="8" r="2.6" />
+            <path d="M7.8 19L9 14.5C9.3 13.5 10.2 12.8 11.2 12.8H12.8C13.8 12.8 14.7 13.5 15 14.5L16.2 19" />
+            <circle cx="5.8" cy="10.2" r="1.9" />
+            <path d="M3 18.5L4 15.2C4.2 14.5 4.8 14 5.5 14H6.8" />
+            <circle cx="18.2" cy="10.2" r="1.9" />
+            <path d="M21 18.5L20 15.2C19.8 14.5 19.2 14 18.5 14H17.2" />
           </svg>
         ),
       },
@@ -807,77 +1006,97 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         label: 'Inventory',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.1"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M7.5 11.5C7.5 8.5 9.8 6.5 14 6.5C18.2 6.5 20.5 8.5 20.5 11.5V21C20.5 22.1 19.6 23 18.5 23H9.5C8.4 23 7.5 22.1 7.5 21V11.5Z" />
-            <path d="M11 6.5V5.5C11 4.4 12.3 3.5 14 3.5C15.7 3.5 17 4.4 17 5.5V6.5" />
-            <rect x="11" y="14" width="6" height="5" rx="1" />
-            <path d="M7.5 13.5H20.5" />
+            <path d="M6.5 9.8C6.5 7.4 8.5 5.8 12 5.8C15.5 5.8 17.5 7.4 17.5 9.8V18.2C17.5 19.2 16.7 20 15.7 20H8.3C7.3 20 6.5 19.2 6.5 18.2V9.8Z" />
+            <path d="M9.6 5.8V4.9C9.6 3.9 10.6 3.2 12 3.2C13.4 3.2 14.4 3.9 14.4 4.9V5.8" />
+            <rect x="9.6" y="12.2" width="4.8" height="4" rx="0.8" />
+            <path d="M6.5 11.4H17.5" />
+          </svg>
+        ),
+      },
+      {
+        id: 'trades',
+        label: 'Trades',
+        icon: (
+          <svg
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 9H17.5M14 5.5L17.5 9L14 12.5" />
+            <path d="M20 15H6.5M10 11.5L6.5 15L10 18.5" />
           </svg>
         ),
       },
       {
         id: 'messages',
         label: 'Messages',
-        badge: 1,
+        badge: '2',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.1"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M5 6H23V18.5H17L14 22.5L11 18.5H5V6Z" />
-            <path d="M10.5 10.5H17.5M10.5 14H15.5" />
+            <rect x="3.5" y="5.5" width="17" height="13" rx="1.8" />
+            <path d="M4 7L12 13L20 7" />
           </svg>
         ),
       },
       {
-        id: 'create',
-        label: 'Create',
+        id: 'roblox-plus',
+        label: 'Roblox Plus',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.1"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <rect x="4.5" y="5.5" width="19" height="17" rx="2" />
-            <path d="M10.5 11L7.5 14L10.5 17" />
-            <path d="M17.5 11L20.5 14L17.5 17" />
-            <path d="M15 9.8L13 18.2" />
+            <path d="M12 3L19.8 7.5V16.5L12 21L4.2 16.5V7.5L12 3Z" />
+            <path d="M9.5 16.2V8.6H13.2C14.7 8.6 15.6 9.5 15.6 10.9C15.6 12.3 14.7 13.2 13.2 13.2H9.5" />
           </svg>
         ),
       },
       {
-        id: 'newsroom',
-        label: 'Newsroom',
+        id: 'settings',
+        label: 'Settings',
+        badge: '1',
+        icon: <Settings className="w-[21px] h-[21px]" strokeWidth={1.8} />,
+      },
+      {
+        id: 'help-safety',
+        label: 'Help & Safety',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M19.5 4.5L23.5 8.5L20 12L16 8L19.5 4.5Z" />
-            <path d="M16 8L9 11L6 22L17 19L20 12" />
-            <path d="M6 22L12.5 15.5" />
-            <circle cx="13.5" cy="14.5" r="1.3" fill="currentColor" stroke="none" />
+            <path d="M12 3.5L19 6.3V11.8C19 16 15.9 19.3 12 20.8C8.1 19.3 5 16 5 11.8V6.3L12 3.5Z" />
+            <circle cx="12" cy="11.5" r="2.1" />
           </svg>
         ),
       },
@@ -886,219 +1105,110 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         label: 'Learn',
         icon: (
           <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
+            viewBox="0 0 24 24"
+            className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M5 9.5L14 5.5L23 9.5L14 13.5L5 9.5Z" />
-            <path d="M9.2 11.4V14.2C9.2 16.5 11.3 18 14 18C16.7 18 18.8 16.5 18.8 14.2V11.4" />
-            <path d="M7.5 23C7.5 20.4 10.4 19 14 19C17.6 19 20.5 20.4 20.5 23H7.5Z" />
+            <path d="M4.5 8.5L12 5L19.5 8.5L12 12L4.5 8.5Z" />
+            <path d="M8 10.2V13C8 14.8 9.8 16.2 12 16.2C14.2 16.2 16 14.8 16 13V10.2" />
+            <path d="M6.8 20C6.8 17.8 9.2 16.6 12 16.6C14.8 16.6 17.2 17.8 17.2 20" />
           </svg>
         ),
       },
       {
-        id: 'buy-gift-cards',
-        label: 'Buy Gift Cards',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="4" y="8" width="20" height="14" rx="2" />
-            <path d="M4 13.5H24" />
-            <path d="M14 8C14 6.2 12.2 5 10.7 5C9.5 5 8.8 5.8 9.2 6.8C9.6 7.8 11.5 8 14 8Z" />
-            <path d="M14 8C14 6.2 15.8 5 17.3 5C18.5 5 19.2 5.8 18.8 6.8C18.4 7.8 16.5 8 14 8Z" />
-          </svg>
-        ),
-      },
-      {
-        id: 'settings',
-        label: 'Settings',
-        icon: <Settings className="w-[30px] h-[30px]" strokeWidth={1.9} />,
-      },
-      {
-        id: 'about',
-        label: 'About',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="14" cy="14" r="9.5" />
-            <path d="M14 13V18.5" />
-            <circle cx="14" cy="9.5" r="1.15" fill="currentColor" stroke="none" />
-          </svg>
-        ),
-      },
-      {
-        id: 'help-safety',
-        label: 'Help & Safety',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M14 4L22.5 7.2V13.8C22.5 18.8 18.8 22.7 14 24.5C9.2 22.7 5.5 18.8 5.5 13.8V7.2L14 4Z" />
-            <rect x="10.8" y="13.2" width="6.4" height="5.2" rx="1" />
-            <path d="M12 13.2V11.5C12 10.4 12.9 9.5 14 9.5C15.1 9.5 16 10.4 16 11.5V13.2" />
-          </svg>
-        ),
-      },
-      {
-        id: 'quick-sign-in',
-        label: 'Quick sign-in',
-        icon: (
-          <svg
-            viewBox="0 0 28 28"
-            className="w-[30px] h-[30px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 5.5H20.5C21.6 5.5 22.5 6.4 22.5 7.5V20.5C22.5 21.6 21.6 22.5 20.5 22.5H12" />
-            <path d="M5.5 14H16.5M12.5 10L16.5 14L12.5 18" />
-          </svg>
-        ),
+        id: 'create',
+        label: 'Create',
+        icon: <RobloxTiltLogo className="w-[20px] h-[20px] text-[#202225]" />,
       },
     ];
 
-    const isMoreTab = homeTab === 'more';
-
     return (
       <div className="fixed inset-0 z-[120] bg-white text-[#202225] flex overflow-hidden select-none">
-        {/* Left Navigation Rail */}
-        <aside className="w-[62px] sm:w-[68px] shrink-0 bg-white border-r border-[#EAECEF] flex flex-col items-center pt-4 gap-5">
-          <button
-            type="button"
-            onClick={() => setHomeTab('home')}
-            className={`flex flex-col items-center gap-1 cursor-pointer ${
-              !isMoreTab ? 'text-[#202225]' : 'text-[#393B3D] hover:text-[#202225]'
-            }`}
-          >
-            {!isMoreTab ? (
-              <svg viewBox="0 0 24 24" className="w-[24px] h-[24px]" fill="#202225" aria-hidden="true">
+        {/* Left Navigation Rail (3-lines hamburger, Home, Build, Chat, Me) */}
+        <aside className="w-[62px] sm:w-[68px] shrink-0 bg-white border-r border-[#EAECEF] flex flex-col items-center justify-between pt-3 pb-4">
+          <div className="flex flex-col items-center gap-5">
+            {/* 3 Lines Hamburger Button */}
+            <button
+              type="button"
+              onClick={() => setMenuDrawerOpen(true)}
+              aria-label="Open menu"
+              className="relative w-[36px] h-[36px] flex items-center justify-center rounded-[8px] hover:bg-[#F3F4F6] text-[#202225] cursor-pointer"
+            >
+              <Menu className="w-[23px] h-[23px]" strokeWidth={2.1} />
+              <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#335FFF]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHomeSubTab('for-you')}
+              className="flex flex-col items-center gap-1 text-[#202225] cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" className="w-[23px] h-[23px]" fill="#202225" aria-hidden="true">
                 <path d="M12 3.2L4.2 9.4V19.6C4.2 20.3 4.7 20.8 5.4 20.8H18.6C19.3 20.8 19.8 20.3 19.8 19.6V9.4L12 3.2Z" />
               </svg>
-            ) : (
+              <span className="text-[10.5px] font-bold">Home</span>
+            </button>
+
+            <button
+              type="button"
+              className="flex flex-col items-center gap-1 text-[#4B4E54] hover:text-[#202225] cursor-pointer"
+            >
               <svg
                 viewBox="0 0 24 24"
-                className="w-[24px] h-[24px]"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.7"
+                strokeWidth="1.65"
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <path d="M12 3.4L4.4 9.5V19.5C4.4 20.1 4.9 20.6 5.5 20.6H9.6V14.6H14.4V20.6H18.5C19.1 20.6 19.6 20.1 19.6 19.5V9.5L12 3.4Z" />
+                <path d="M12 3L19.5 7.2V16.8L12 21L4.5 16.8V7.2L12 3Z" />
+                <path d="M12 12L19.5 7.2M12 12V21M12 12L4.5 7.2" />
               </svg>
-            )}
-            <span className={`text-[10.5px] ${!isMoreTab ? 'font-bold' : 'font-medium'}`}>
-              Home
-            </span>
-          </button>
+              <span className="text-[10.5px] font-medium">Build</span>
+            </button>
 
-          <button
-            type="button"
-            className="flex flex-col items-center gap-1 text-[#393B3D] hover:text-[#202225] cursor-pointer"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-[24px] h-[24px]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <button
+              type="button"
+              className="flex flex-col items-center gap-1 text-[#4B4E54] hover:text-[#202225] cursor-pointer"
             >
-              <rect x="4" y="11" width="4" height="9" rx="0.8" />
-              <rect x="10" y="5" width="4" height="15" rx="0.8" />
-              <rect x="16" y="8.5" width="4" height="11.5" rx="0.8" />
-            </svg>
-            <span className="text-[10.5px] font-medium">Charts</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setProfileDrawerOpen(true)}
-            className="flex flex-col items-center gap-1 text-[#393B3D] hover:text-[#202225] cursor-pointer"
-          >
-            <UserAvatar size={26} src={profile.avatarUrl ?? ''} alt={profile.displayName} />
-            <span className="text-[10.5px] font-medium">Avatar</span>
-          </button>
-
-          <button
-            type="button"
-            className="flex flex-col items-center gap-1 text-[#393B3D] hover:text-[#202225] cursor-pointer"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-[24px] h-[24px]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4.5 5.5H19.5V16.5H9.2L4.5 20V5.5Z" />
-              <path d="M8.5 9.8H15.5M8.5 12.8H13.5" />
-            </svg>
-            <span className="text-[10.5px] font-medium">Chat</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHomeTab('more')}
-            className={`flex flex-col items-center gap-1 cursor-pointer ${
-              isMoreTab ? 'text-[#202225]' : 'text-[#393B3D] hover:text-[#202225]'
-            }`}
-          >
-            {isMoreTab ? (
-              <svg viewBox="0 0 24 24" className="w-[24px] h-[24px]" aria-hidden="true">
-                <circle cx="12" cy="12" r="9.2" fill="#202225" />
-                <circle cx="8.4" cy="12" r="1.2" fill="#FFFFFF" />
-                <circle cx="12" cy="12" r="1.2" fill="#FFFFFF" />
-                <circle cx="15.6" cy="12" r="1.2" fill="#FFFFFF" />
-              </svg>
-            ) : (
               <svg
                 viewBox="0 0 24 24"
-                className="w-[24px] h-[24px]"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <circle cx="12" cy="12" r="8.6" />
-                <circle cx="8.6" cy="12" r="1.15" fill="currentColor" stroke="none" />
-                <circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none" />
-                <circle cx="15.4" cy="12" r="1.15" fill="currentColor" stroke="none" />
+                <path d="M4.5 5.5H19.5V16.5H9.2L4.5 20V5.5Z" />
+                <path d="M8.5 9.8H15.5M8.5 12.8H13.5" />
               </svg>
-            )}
-            <span className={`text-[10.5px] ${isMoreTab ? 'font-bold' : 'font-medium'}`}>
-              More
-            </span>
+              <span className="text-[10.5px] font-medium">Chat</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setProfileDrawerOpen(true)}
+              className="flex flex-col items-center gap-1 text-[#4B4E54] hover:text-[#202225] cursor-pointer"
+            >
+              <UserAvatar size={26} src={profile.avatarUrl ?? ''} alt={profile.displayName} />
+              <span className="text-[10.5px] font-medium">Me</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMenuDrawerOpen(true)}
+            aria-label="Create"
+            className="text-[#202225] hover:opacity-75 cursor-pointer"
+          >
+            <RobloxTiltLogo className="w-[20px] h-[20px]" />
           </button>
         </aside>
 
@@ -1106,163 +1216,140 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white">
           {/* Top Header */}
           <header className="h-[58px] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 bg-white">
-            {isMoreTab ? (
-              <h1 className="text-[24px] sm:text-[26px] font-extrabold text-[#202225] tracking-[-0.02em]">
-                More
-              </h1>
-            ) : (
-              <>
-                <div className="flex items-center gap-2 shrink-0">
-                  <RobloxWordmark className="h-[18px] sm:h-[20px] w-auto" />
-                  <RobloxSelectBadge isDark={false} />
-                </div>
+            <div className="flex items-center shrink-0">
+              <RobloxWordmark className="h-[19px] sm:h-[22px] w-auto" />
+            </div>
 
-                <div className="hidden sm:flex flex-1 max-w-[440px] mx-4 h-[38px] rounded-[10px] bg-[#EFEFF2] px-3.5 items-center gap-2.5 text-[#5D6068]">
-                  <Search className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-                  <span className="text-[15px] font-medium">Search</span>
-                </div>
-              </>
-            )}
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setProfileDrawerOpen(true)}
+                className="flex items-center gap-2 cursor-pointer group min-w-0"
+              >
+                <UserAvatar size={28} src={profile.avatarUrl ?? ''} alt={profile.displayName} />
+                <span className="text-[14.5px] font-bold text-[#202225] group-hover:underline truncate max-w-[110px] sm:max-w-[160px]">
+                  {profile.displayName}
+                </span>
+              </button>
 
-            <div className="flex items-center gap-4 shrink-0">
+              <span className="hidden sm:inline-flex items-center h-[24px] px-2.5 rounded-full bg-[#EAECEF] text-[#5D6068] text-[11.5px] font-semibold shrink-0">
+                Unchecked
+              </span>
+
+              <button
+                type="button"
+                aria-label="Search"
+                className="text-[#202225] hover:opacity-70 cursor-pointer shrink-0"
+              >
+                <Search className="w-[21px] h-[21px]" strokeWidth={2} />
+              </button>
+
               <button
                 type="button"
                 aria-label="Robux"
-                className="text-[#202225] cursor-pointer"
+                className="text-[#202225] hover:opacity-70 cursor-pointer shrink-0"
               >
-                <RobuxCoinIcon className="w-[22px] h-[22px]" />
+                <RobuxCoinIcon className="w-[21px] h-[21px]" />
               </button>
+
               <button
                 type="button"
                 aria-label="Notifications"
-                className="relative text-[#202225] cursor-pointer"
+                className="relative text-[#202225] hover:opacity-70 cursor-pointer shrink-0"
               >
-                <Bell className="w-[22px] h-[22px]" strokeWidth={2} />
+                <Bell className="w-[21px] h-[21px]" strokeWidth={2} />
                 <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#335FFF] text-white text-[10px] font-bold flex items-center justify-center leading-none">
-                  4
+                  3
                 </span>
               </button>
             </div>
           </header>
 
+          {/* Sub-tabs: For you | Charts */}
+          <div className="px-4 sm:px-6 flex items-center gap-6 border-b border-[#F1F2F4] shrink-0">
+            <button
+              type="button"
+              onClick={() => setHomeSubTab('for-you')}
+              className={`pb-2.5 text-[14.5px] border-b-2 transition-colors cursor-pointer ${
+                homeSubTab === 'for-you'
+                  ? 'border-[#202225] text-[#202225] font-bold'
+                  : 'border-transparent text-[#6B7280] font-semibold hover:text-[#202225]'
+              }`}
+            >
+              For you
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeSubTab('charts')}
+              className={`pb-2.5 text-[14.5px] border-b-2 transition-colors cursor-pointer ${
+                homeSubTab === 'charts'
+                  ? 'border-[#202225] text-[#202225] font-bold'
+                  : 'border-transparent text-[#6B7280] font-semibold hover:text-[#202225]'
+              }`}
+            >
+              Charts
+            </button>
+          </div>
+
           {/* Scrollable Body */}
-          {isMoreTab ? (
-            <main className="flex-1 overflow-y-auto px-4 sm:px-6 pt-3 pb-10">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-5 max-w-[960px]">
-                {moreTiles.map((tile) => (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    onClick={tile.onClick}
-                    className="relative aspect-[1.06/1] rounded-[10px] bg-[#F7F8F9] hover:bg-[#ECEEF1] active:bg-[#E4E7EC] flex flex-col items-center justify-center gap-3 px-2 text-[#3F424A] transition-colors cursor-pointer"
-                  >
-                    {typeof tile.badge === 'number' && (
-                      <span className="absolute top-2.5 right-2.5 min-w-[20px] h-[20px] px-1 rounded-full bg-[#335FFF] text-white text-[11px] font-bold flex items-center justify-center leading-none">
-                        {tile.badge}
-                      </span>
-                    )}
-                    {tile.icon}
-                    <span className="text-[14px] sm:text-[15px] font-bold text-[#3F424A] text-center leading-tight">
-                      {tile.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Switch accounts & Sign out buttons */}
-              <div className="mt-7 max-w-[960px] flex flex-col items-center gap-3.5 px-2 sm:px-10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHomeTab('home');
-                    setProfileDrawerOpen(false);
-                    setStep('username');
-                    setUsernameInput('');
-                    setPasswordInput('');
-                    setErrorMsg(null);
-                    setKeyboardOpen(false);
-                  }}
-                  className="w-full h-[46px] rounded-[8px] border border-[#5D6068]/75 bg-white hover:bg-[#F5F6F8] text-[#202225] text-[15px] font-semibold transition-colors cursor-pointer"
-                >
-                  Switch accounts
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLogoutModalOpen(true)}
-                  className="w-full h-[46px] rounded-[8px] border border-[#5D6068]/75 bg-white hover:bg-[#F5F6F8] text-[#202225] text-[15px] font-semibold transition-colors cursor-pointer"
-                >
-                  Sign out
-                </button>
-
-                <div className="mt-1 flex items-center justify-center gap-6 text-[13.5px] font-semibold text-[#5D6068]">
-                  <button type="button" className="hover:underline cursor-pointer">
-                    Terms
-                  </button>
-                  <button type="button" className="hover:underline cursor-pointer">
-                    Privacy
-                  </button>
-                </div>
-              </div>
-            </main>
-          ) : (
-            <main className="flex-1 overflow-y-auto px-4 sm:px-6 pt-3 pb-10">
-              {/* Clickable Logged-In User Row */}
+          <main className="flex-1 overflow-y-auto px-4 sm:px-6 pt-5 pb-10">
+            {/* Add Friends / Share QR + Friends Row */}
+            <div className="flex items-center gap-4 sm:gap-5 overflow-x-auto pb-5">
+              {/* Add Friends Circle */}
               <button
                 type="button"
-                onClick={() => setProfileDrawerOpen(true)}
-                className="flex items-center gap-3 group cursor-pointer text-left mb-5"
+                className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[106px] cursor-pointer"
               >
-                <UserAvatar size={36} src={profile.avatarUrl ?? ''} alt={profile.displayName} />
-                <span className="text-[18px] font-extrabold text-[#202225] group-hover:underline">
-                  {profile.displayName}
-                </span>
+                <div className="relative w-[92px] h-[92px] sm:w-[102px] sm:h-[102px] rounded-full bg-[#ECEEF1] flex items-center justify-center text-[#202225]">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-[36px] h-[36px]"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="7" y="4.5" width="6.2" height="6.2" rx="1" transform="rotate(-12 10.1 7.6)" />
+                    <path d="M5 18.8L6.5 13.8C6.8 12.9 7.6 12.2 8.6 12.2H11.6" />
+                    <path d="M5 18.8H14" />
+                    <path d="M17.2 11.4V17.4M14.2 14.4H20.2" strokeWidth="1.85" />
+                  </svg>
+                  {friendsCount > 0 && (
+                    <span className="absolute top-1 right-1 min-w-[24px] h-[20px] px-1.5 rounded-full bg-[#335FFF] text-white text-[11px] font-bold flex items-center justify-center leading-none">
+                      {formatCompactCount(friendsCount)}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[12.5px] font-bold text-[#202225]">Add Friends</span>
               </button>
 
-              {/* Friends Section */}
-              <div className="flex items-center gap-1.5 mb-3.5">
-                <h2 className="text-[19px] font-extrabold text-[#202225]">
-                  Friends ({friendsCount.toLocaleString()})
-                </h2>
-                <ChevronRight className="w-[20px] h-[20px] text-[#202225]" strokeWidth={2.5} />
-              </div>
+              {/* Share QR Circle */}
+              <button
+                type="button"
+                className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[106px] cursor-pointer"
+              >
+                <div className="w-[92px] h-[92px] sm:w-[102px] sm:h-[102px] rounded-full bg-[#ECEEF1] flex items-center justify-center text-[#202225]">
+                  <QrCode className="w-[36px] h-[36px]" strokeWidth={1.65} />
+                </div>
+                <span className="text-[12.5px] font-bold text-[#202225]">Share QR</span>
+              </button>
 
-              <div className="flex items-start gap-4 overflow-x-auto pb-4 -mx-1 px-1">
-                {/* Add Friends Tile */}
-                <button
-                  type="button"
-                  className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[104px] cursor-pointer"
-                >
-                  <div className="w-[92px] h-[92px] sm:w-[100px] sm:h-[100px] rounded-full bg-[#EAECEF] flex items-center justify-center text-[#202225]">
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="w-[36px] h-[36px]"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.65"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="9.6" cy="7.6" r="3.1" />
-                      <path d="M5.4 18.6L6.6 14.3C6.9 13.4 7.7 12.8 8.6 12.8H11.2" />
-                      <path d="M5.4 18.6H13.8" />
-                      <path d="M17.2 11.4V17.4M14.2 14.4H20.2" strokeWidth="1.85" />
-                    </svg>
-                  </div>
-                  <span className="text-[12.5px] font-bold text-[#202225] truncate w-full text-center">
-                    Add Friends
-                  </span>
-                </button>
-
-                {friends.map((friend) => (
+              {friends.length === 0 ? (
+                <div className="pl-1 sm:pl-2 text-[14px] leading-snug max-w-[210px] shrink-0 -mt-5">
+                  <span className="font-extrabold text-[#202225]">Let&apos;s play!</span>{' '}
+                  <span className="text-[#5D6068] font-medium">Start by adding a friend</span>
+                </div>
+              ) : (
+                friends.map((friend) => (
                   <button
                     key={friend.id}
                     type="button"
-                    className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[104px] cursor-pointer"
+                    className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[106px] cursor-pointer"
                   >
                     <div className="relative">
-                      <div className="w-[92px] h-[92px] sm:w-[100px] sm:h-[100px] rounded-full overflow-hidden bg-[#EAECEF]">
+                      <div className="w-[92px] h-[92px] sm:w-[102px] sm:h-[102px] rounded-full overflow-hidden bg-[#EAECEF]">
                         {friend.avatarUrl ? (
                           <img
                             src={friend.avatarUrl}
@@ -1284,42 +1371,156 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                       {friend.displayName}
                     </span>
                   </button>
-                ))}
+                ))
+              )}
+            </div>
+
+            {/* Recommended For You */}
+            <h2 className="text-[20px] font-extrabold text-[#202225] mt-2 mb-3.5">
+              Recommended For You
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+              {RECOMMENDED_GAMES.map((game) => (
+                <button
+                  key={game.id}
+                  type="button"
+                  className="text-left group cursor-pointer"
+                >
+                  <div className="w-full aspect-[16/9] rounded-[12px] overflow-hidden bg-[#EAECEF]">
+                    <img
+                      src={game.thumb}
+                      alt={game.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                      draggable={false}
+                    />
+                  </div>
+                  <div className="mt-1.5 text-[14.5px] font-bold text-[#202225] truncate">
+                    {game.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </main>
+        </div>
+
+        {/* Left Slide-Over 3-Lines Menu Drawer */}
+        {menuDrawerOpen && (
+          <div className="fixed inset-0 z-[135] flex">
+            <aside className="relative z-10 w-[268px] sm:w-[288px] h-full bg-white text-[#202225] shadow-[10px_0_32px_rgba(0,0,0,0.22)] flex flex-col overflow-y-auto px-3.5 pt-4 pb-5">
+              {/* Top User Row */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuDrawerOpen(false);
+                  setProfileDrawerOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 pb-3.5 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar size={42} src={profile.avatarUrl ?? ''} alt={profile.displayName} />
+                  <div className="min-w-0">
+                    <div className="text-[14.5px] font-extrabold text-[#202225] leading-tight truncate">
+                      {profile.displayName}
+                    </div>
+                    <div className="text-[12px] text-[#5D6068] truncate">@{profile.username}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-[#ECEEF1] text-[#5D6068] text-[10.5px] font-semibold">
+                    Unchecked
+                  </span>
+                  <ChevronDown className="w-[16px] h-[16px] text-[#5D6068]" />
+                </div>
+              </button>
+
+              {/* Robux Card */}
+              <div className="rounded-[10px] border border-[#E5E7EB] px-3 py-2.5 flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <RobuxCoinIcon className="w-[19px] h-[19px]" />
+                  <span className="text-[14.5px] font-extrabold tabular-nums">0</span>
+                </div>
+                <button
+                  type="button"
+                  className="px-3 h-[30px] rounded-[7px] bg-[#ECEEF1] hover:bg-[#E1E4E8] text-[#202225] text-[12px] font-bold cursor-pointer"
+                >
+                  Buy Robux
+                </button>
               </div>
 
-              {/* Recommended For You */}
-              <h2 className="text-[19px] font-extrabold text-[#202225] mt-5 mb-3.5">
-                Recommended For You
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {RECOMMENDED_GAMES.map((game) => (
+              {/* Vertical Navigation Items */}
+              <nav className="space-y-0.5">
+                {drawerMenuItems.map((item) => (
                   <button
-                    key={game.id}
+                    key={item.id}
                     type="button"
-                    className="text-left group cursor-pointer"
+                    onClick={item.onClick}
+                    className="w-full h-[42px] px-2 rounded-[8px] hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-[#202225] transition-colors cursor-pointer"
                   >
-                    <div className="w-full aspect-[16/9] rounded-[12px] overflow-hidden bg-[#EAECEF]">
-                      <img
-                        src={game.thumb}
-                        alt={game.title}
-                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
-                        draggable={false}
-                      />
-                    </div>
-                    <div className="mt-1.5 text-[14.5px] font-bold text-[#202225] truncate">
-                      {game.title}
-                    </div>
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className="text-[#374151] shrink-0">{item.icon}</span>
+                      <span className="text-[14.5px] font-semibold truncate">{item.label}</span>
+                    </span>
+                    {item.badge && (
+                      <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#335FFF] text-white text-[10.5px] font-bold flex items-center justify-center leading-none shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 ))}
+              </nav>
+
+              {/* Bottom Action Buttons: Switch accounts, Quick sign-in, Sign out */}
+              <div className="mt-4 pt-2 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (profile) recordRecentAccount(profile);
+                    setMenuDrawerOpen(false);
+                    setProfileDrawerOpen(false);
+                    setStep('accounts');
+                  }}
+                  className="w-full h-[42px] rounded-[8px] bg-[#ECEEF1] hover:bg-[#E1E4E8] text-[#202225] text-[14px] font-semibold cursor-pointer transition-colors"
+                >
+                  Switch accounts
+                </button>
+                <button
+                  type="button"
+                  className="w-full h-[42px] rounded-[8px] bg-[#ECEEF1] hover:bg-[#E1E4E8] text-[#202225] text-[14px] font-semibold cursor-pointer transition-colors"
+                >
+                  Quick sign-in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogoutModalOpen(true)}
+                  className="w-full h-[42px] rounded-[8px] bg-[#ECEEF1] hover:bg-[#E1E4E8] text-[#202225] text-[14px] font-semibold cursor-pointer transition-colors"
+                >
+                  Sign out
+                </button>
               </div>
-            </main>
-          )}
-        </div>
+
+              <div className="mt-3.5 flex items-center justify-center gap-5 text-[12px] font-medium text-[#5D6068]">
+                <button type="button" className="hover:underline cursor-pointer">
+                  Terms
+                </button>
+                <button type="button" className="hover:underline cursor-pointer">
+                  Privacy
+                </button>
+              </div>
+            </aside>
+
+            {/* Right Dimmed Backdrop */}
+            <div
+              data-clickable="true"
+              onClick={() => setMenuDrawerOpen(false)}
+              className="flex-1 bg-black/42 cursor-pointer"
+            />
+          </div>
+        )}
 
         {/* Profile Slide-Over Drawer */}
         {profileDrawerOpen && (
-          <div className="fixed inset-0 z-[135] flex justify-end">
+          <div className="fixed inset-0 z-[140] flex justify-end">
             <div
               data-clickable="true"
               onClick={() => setProfileDrawerOpen(false)}
@@ -1359,7 +1560,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                   </div>
                 </div>
 
-                {/* Stat Pills */}
+                {/* Stat Pills (compact: e.g. 17M) */}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="h-[30px] px-3 rounded-full bg-[#ECEEF1] text-[12.5px] font-bold text-[#202225] inline-flex items-center">
                     {formatCompactCount(friendsCount)} Friends
@@ -1378,7 +1579,6 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                   </p>
                 )}
 
-                {/* Edit Buttons Row */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1401,7 +1601,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                   </button>
                 </div>
 
-                {/* Currently Wearing (real items from Roblox profile) */}
+                {/* Currently Wearing */}
                 {profile.currentlyWearing.length > 0 && (
                   <section className="pt-2">
                     <h3 className="text-[17px] font-extrabold text-[#202225] mb-3">
@@ -1438,7 +1638,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                   </section>
                 )}
 
-                {/* Games (only rendered if user has actually created games on Roblox!) */}
+                {/* Games (only rendered if user has actually created games on Roblox) */}
                 {userGames.length > 0 && (
                   <section className="pt-1">
                     <h3 className="text-[17px] font-extrabold text-[#202225] mb-3">Games</h3>
@@ -1479,7 +1679,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         {/* Centered Log Out Confirmation Modal */}
         {logoutModalOpen && (
           <div
-            className="fixed inset-0 z-[145] flex items-center justify-center bg-black/42 px-4"
+            className="fixed inset-0 z-[150] flex items-center justify-center bg-black/42 px-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="fake-rare-logout-title"
@@ -1504,21 +1704,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setLogoutModalOpen(false);
-                    setProfileDrawerOpen(false);
-                    setHomeTab('home');
-                    setStep('username');
-                    setUsernameInput('');
-                    setPasswordInput('');
-                    setErrorMsg(null);
-                    setKeyboardOpen(false);
-                    setProfile(null);
-                    setFriends([]);
-                    setFriendsCount(0);
-                    setUserGames([]);
-                    setAssetPrices({});
-                  }}
+                  onClick={handleConfirmLogout}
                   className="h-[40px] rounded-[8px] bg-[#202225] hover:bg-[#32353B] text-white text-[14px] font-semibold cursor-pointer transition-colors"
                 >
                   Log Out
@@ -1531,7 +1717,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
     );
   }
 
-  // --- STEPS 1 & 2: Dark Sign In Flow (Username / Password) ---
+  // --- STEPS: DARK SIGN-IN (Username / Password) ---
   const hasUsernameText = usernameInput.length > 0;
   const hasPasswordText = passwordInput.length > 0;
 
@@ -1560,7 +1746,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               setPasswordInput('');
               setErrorMsg(null);
             } else {
-              onExit();
+              setStep('accounts');
             }
           }}
           aria-label="Back"
@@ -1576,10 +1762,10 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         <span className="w-[36px]" />
       </header>
 
-      {/* Main Form Container */}
+      {/* Form Container */}
       <main
         className={`flex-1 flex flex-col items-center px-5 pt-4 transition-all ${
-          keyboardOpen ? 'pb-[230px]' : 'pb-12'
+          keyboardOpen ? 'pb-[245px]' : 'pb-12'
         }`}
       >
         {step === 'username' ? (
@@ -1642,7 +1828,6 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               Forgot username or password?
             </button>
 
-            {/* OR Divider */}
             <div className="my-4 flex items-center gap-3">
               <div className="flex-1 h-px bg-[#2A2C32]" />
               <span className="text-[11px] font-semibold text-[#9CA3AF]">OR</span>
@@ -1676,7 +1861,6 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
           </div>
         ) : (
           <div className="w-full max-w-[390px] flex flex-col items-center">
-            {/* Validated User Avatar + Name */}
             <div className="mt-1 mb-2 rounded-full overflow-hidden bg-[#2A2C31]">
               <UserAvatar
                 size={68}
@@ -1769,8 +1953,8 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         )}
       </main>
 
-      {/* Custom See-Through Keyboard */}
-      <SeeThroughKeyboard
+      {/* Fully Invisible Working Custom Keyboard */}
+      <InvisibleCustomKeyboard
         open={keyboardOpen}
         onInsert={(ch) => {
           if (step === 'username') {

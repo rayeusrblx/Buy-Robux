@@ -1,26 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bell,
   Check,
   ChevronDown,
   ChevronLeft,
-  ChevronRight,
   Delete,
   Eye,
   EyeOff,
   KeyRound,
-  Menu,
   Mic,
   QrCode,
   Search,
-  Settings,
   Smile,
   ThumbsUp,
   Users,
   X,
 } from 'lucide-react';
 import {
-  RobloxTiltLogo,
   RobloxWordmark,
   RobuxCoinIcon,
   UserAvatar,
@@ -118,9 +113,336 @@ function GoogleLogoIcon({ className = 'w-[18px] h-[18px]' }: { className?: strin
   );
 }
 
-// --- Loud Crunchy Mechanical Keyboard Sound (Web Audio API) ---
+// --- Exact Roblox Homepage & Menu Drawer Icons ---
+function RobloxHomeFilledIcon({ className = 'w-[22px] h-[22px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M11.1 3.45a1.5 1.5 0 0 1 1.8 0l7.2 5.4c.57.43.9 1.1.9 1.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8.35c0-.7.33-1.37.9-1.8l7.2-5.4ZM9.75 15.25a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21h-4.5v-5.75Z"
+      />
+    </svg>
+  );
+}
+
+function RobloxBuildIcon({ className = 'w-[23px] h-[23px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      className={className}
+      aria-hidden="true"
+    >
+      <ellipse cx="12" cy="12" rx="9.1" ry="4.15" transform="rotate(45 12 12)" />
+      <ellipse cx="12" cy="12" rx="9.1" ry="4.15" transform="rotate(-45 12 12)" />
+    </svg>
+  );
+}
+
+function RobloxChatBubbleIcon({ className = 'w-[23px] h-[23px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M5.2 4.8h13.6a1.7 1.7 0 0 1 1.7 1.7v8.6a1.7 1.7 0 0 1-1.7 1.7h-4.4L12 19.8l-2.4-3H5.2a1.7 1.7 0 0 1-1.7-1.7V6.5a1.7 1.7 0 0 1 1.7-1.7Z" />
+      <path d="M8.5 9.6h7" />
+      <path d="M9.7 12.6h4.6" />
+    </svg>
+  );
+}
+
+function RobloxStudioIcon({ className = 'w-[20px] h-[20px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <g transform="rotate(14 12 12)">
+        <path d="M3.5 3.5H19.5V8.6H8.6V10.6L3.5 9.3V3.5Z" />
+        <path d="M20.5 20.5H4.5V15.4H15.4V13.4L20.5 14.7V20.5Z" />
+      </g>
+    </svg>
+  );
+}
+
+function RobloxRobuxOutlineIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M12 2.4L20.3 7.2V16.8L12 21.6L3.7 16.8V7.2L12 2.4Z"
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 5.9L17.3 8.95V15.05L12 18.1L6.7 15.05V8.95L12 5.9Z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <rect x="9.85" y="9.85" width="4.3" height="4.3" rx="0.5" fill="#ffffff" stroke="none" />
+    </svg>
+  );
+}
+
+function RobloxBellOutlineIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M18 10.2a6 6 0 0 0-12 0c0 5-2 6.8-2 6.8h16s-2-1.8-2-6.8Z" />
+      <path d="M9.6 17a2.4 2.4 0 0 0 4.8 0" />
+    </svg>
+  );
+}
+
+function RobloxAddFriendsIcon({ className = 'w-[38px] h-[38px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="7.8"
+        y="3.8"
+        width="5.9"
+        height="5.9"
+        rx="1.2"
+        transform="rotate(14 10.75 6.75)"
+      />
+      <path d="M4.2 17.5l1.35-4.8c.26-.92 1.1-1.55 2.05-1.55h4.3c.96 0 1.8.63 2.05 1.55l.6 2.15" />
+      <path d="M4.2 17.5h8.7" />
+      <circle cx="17.2" cy="15.8" r="3.6" fill="#ECEEF1" stroke="none" />
+      <path d="M17.2 13v5.6M14.4 15.8H20" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function RobloxShareQrIcon({ className = 'w-[34px] h-[34px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="4" y="4" width="6.2" height="6.2" rx="1.2" />
+      <rect x="13.8" y="4" width="6.2" height="6.2" rx="1.2" />
+      <rect x="4" y="13.8" width="6.2" height="6.2" rx="1.2" />
+      <path d="M14 14.3h1.6v1.6H14zM18 14.3h1.6v1.6H18zM16 16.3h1.6v1.6H16zM14 18.3h1.6v1.6H14zM18 18.3h1.6v1.6H18z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function RobloxFriendsMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="5.3"
+        y="4.8"
+        width="5.2"
+        height="5.2"
+        rx="1.1"
+        transform="rotate(-14 7.9 7.4)"
+      />
+      <path d="M3.2 19.2l.8-4.2c.25-1.3 1.4-2.2 2.7-2.2h2.4c1.3 0 2.45.9 2.7 2.2l.8 4.2H3.2Z" />
+      <circle cx="16.4" cy="7.6" r="2.7" />
+      <path d="M14.3 13h2.8c1.3 0 2.45.9 2.7 2.2l.8 4h-5.3" />
+    </svg>
+  );
+}
+
+function RobloxCommunitiesMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="9.5"
+        y="6.2"
+        width="5"
+        height="5"
+        rx="1"
+        transform="rotate(-14 12 8.7)"
+      />
+      <path d="M7.5 20.2l.65-3.9c.2-1.2 1.25-2.1 2.5-2.1h2.7c1.25 0 2.3.9 2.5 2.1l.65 3.9h-9Z" />
+      <circle cx="5.6" cy="7.3" r="2.1" />
+      <path d="M5.4 16.8H3.1l.45-2.9c.18-1.1 1.1-1.9 2.2-1.9h.9" />
+      <circle cx="18.4" cy="7.3" r="2.1" />
+      <path d="M18.6 16.8h2.3l-.45-2.9c-.18-1.1-1.1-1.9-2.2-1.9h-.9" />
+    </svg>
+  );
+}
+
+function RobloxInventoryMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9.4 6.2V4.8A1.8 1.8 0 0 1 11.2 3h1.6a1.8 1.8 0 0 1 1.8 1.8v1.4" />
+      <path d="M5.6 11.2a5.8 5.8 0 0 1 5.8-5.2h1.2a5.8 5.8 0 0 1 5.8 5.2v6.6a2.4 2.4 0 0 1-2.4 2.4H8a2.4 2.4 0 0 1-2.4-2.4v-6.6Z" />
+      <rect
+        x="10.4"
+        y="9.1"
+        width="3.2"
+        height="3.2"
+        rx="0.5"
+        transform="rotate(14 12 10.7)"
+      />
+      <path d="M5.6 14.5h12.8" />
+      <path d="M9.5 14.5v2.3" />
+    </svg>
+  );
+}
+
+function RobloxTradesMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M10.5 6.4h8.2M16.2 3.9l2.5 2.5-2.5 2.5" />
+      <path d="M13.5 10.6H5.3M7.8 8.1l-2.5 2.5 2.5 2.5" />
+      <path d="M4.2 15.2h6.3c1.1 0 2 .6 2.3 1.5l1.1.3 4.3-1.4c.8-.26 1.65.16 1.9.95.24.75-.16 1.56-.92 1.84L13.7 20.5a3 3 0 0 1-1.95-.08l-2-.72H4.2v-4.5Z" />
+      <path d="M10.5 17.5h2.9" />
+    </svg>
+  );
+}
+
+function RobloxPlusMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M6.8 18.8L4.2 17.3V7.5L12 3l7.8 4.5v9L12 21l-2.8-1.6V9.2h3.6a2.3 2.3 0 0 1 0 4.6h-1.1" />
+    </svg>
+  );
+}
+
+function RobloxGearMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
+
+function RobloxHelpMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.6" />
+      <path d="M9.6 9.5a2.5 2.5 0 0 1 4.9.7c0 1.65-2.5 2-2.5 3.6" />
+      <circle cx="12" cy="16.9" r="0.7" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function RobloxLearnMenuIcon({ className = 'w-[21px] h-[21px]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M7.5 4.2l4.5 5.4 4.5-5.4" />
+      <path d="M7.5 4.2H16.5" />
+      <circle cx="12" cy="15.2" r="5" />
+    </svg>
+  );
+}
+
+// --- Soft Creamy ASMR Honey Keyboard & Smooth PC Mouse Click Sounds (Web Audio API) ---
 let sharedAudioCtx: AudioContext | null = null;
 let noiseBufferCache: AudioBuffer | null = null;
+let softNoiseBufferCache: AudioBuffer | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -141,7 +463,7 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (noiseBufferCache && noiseBufferCache.sampleRate === ctx.sampleRate) {
     return noiseBufferCache;
   }
-  const length = Math.floor(ctx.sampleRate * 0.12);
+  const length = Math.floor(ctx.sampleRate * 0.1);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < length; i += 1) {
@@ -151,62 +473,246 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
-function playCrunchyKeySound(): void {
+function getSoftPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (softNoiseBufferCache && softNoiseBufferCache.sampleRate === ctx.sampleRate) {
+    return softNoiseBufferCache;
+  }
+  const length = Math.floor(ctx.sampleRate * 0.1);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + white * 0.029;
+    b1 = 0.985 * b1 + white * 0.032;
+    b2 = 0.95 * b2 + white * 0.048;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 1.9));
+  }
+  softNoiseBufferCache = buffer;
+  return buffer;
+}
+
+type HoneyKeyVariant = 'alpha' | 'space' | 'enter' | 'backspace';
+
+function playSoftHoneyKeySound(variant: HoneyKeyVariant = 'alpha'): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const pinkBuf = getSoftPinkNoiseBuffer(ctx);
+  const jitter = Math.random();
+
+  // Gentle studio condenser glue compression (close-mic ASMR warmth)
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-16, now);
+  comp.knee.setValueAtTime(16, now);
+  comp.ratio.setValueAtTime(3.2, now);
+  comp.attack.setValueAtTime(0.002, now);
+  comp.release.setValueAtTime(0.07, now);
+
+  // Subtle creamy presence shelf (~1.35kHz marble pop) without harsh sizzle
+  const presence = ctx.createBiquadFilter();
+  presence.type = 'peaking';
+  presence.frequency.setValueAtTime(variant === 'space' ? 880 : 1380 + jitter * 180, now);
+  presence.Q.setValueAtTime(1.1, now);
+  presence.gain.setValueAtTime(3.8, now);
+
+  // Clean warm rolloff matching close-mic gasket-mount Womier S-K80 (creamy + subtly clicky)
+  const masterFilter = ctx.createBiquadFilter();
+  masterFilter.type = 'lowpass';
+  masterFilter.frequency.setValueAtTime(
+    variant === 'space' ? 2350 : variant === 'enter' ? 2850 : 3450 + jitter * 420,
+    now
+  );
+  masterFilter.Q.setValueAtTime(0.65, now);
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.76, now);
+
+  presence.connect(masterFilter);
+  masterFilter.connect(comp);
+  comp.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
+  // 1. Warm foam-dampened linear switch bottom-out thock
+  const startFreq =
+    variant === 'space'
+      ? 215 + jitter * 22
+      : variant === 'enter'
+        ? 265 + jitter * 26
+        : variant === 'backspace'
+          ? 288 + jitter * 28
+          : 365 + jitter * 58;
+  const endFreq =
+    variant === 'space' ? 72 : variant === 'enter' ? 88 : variant === 'backspace' ? 96 : 112 + jitter * 18;
+  const bodyDur = variant === 'space' ? 0.068 : 0.048;
+
+  const bodyOsc = ctx.createOscillator();
+  bodyOsc.type = 'sine';
+  bodyOsc.frequency.setValueAtTime(startFreq, now);
+  bodyOsc.frequency.exponentialRampToValueAtTime(endFreq, now + bodyDur);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0.001, now);
+  bodyGain.gain.linearRampToValueAtTime(variant === 'space' ? 0.66 : 0.56, now + 0.0022);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + bodyDur + 0.012);
+
+  bodyOsc.connect(bodyGain);
+  bodyGain.connect(presence);
+  bodyOsc.start(now);
+  bodyOsc.stop(now + bodyDur + 0.016);
+
+  // 2. Signature hollow PBT "marble / raindrop" pop resonance
+  const marbleStart =
+    variant === 'space'
+      ? 560 + jitter * 55
+      : variant === 'enter'
+        ? 760 + jitter * 70
+        : variant === 'backspace'
+          ? 840 + jitter * 75
+          : 980 + jitter * 190;
+  const marbleEnd = marbleStart * 0.56;
+
+  const marbleOsc = ctx.createOscillator();
+  marbleOsc.type = 'sine';
+  marbleOsc.frequency.setValueAtTime(marbleStart, now);
+  marbleOsc.frequency.exponentialRampToValueAtTime(marbleEnd, now + 0.024);
+
+  const marbleGain = ctx.createGain();
+  marbleGain.gain.setValueAtTime(0.001, now);
+  marbleGain.gain.linearRampToValueAtTime(variant === 'space' ? 0.28 : 0.24, now + 0.0018);
+  marbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+  marbleOsc.connect(marbleGain);
+  marbleGain.connect(presence);
+  marbleOsc.start(now);
+  marbleOsc.stop(now + 0.032);
+
+  // 3. Creamy-clicky close-mic keycap transient (articulated, never scratchy)
+  const tapSrc = ctx.createBufferSource();
+  tapSrc.buffer = pinkBuf;
+
+  const tapFilter = ctx.createBiquadFilter();
+  tapFilter.type = 'bandpass';
+  tapFilter.frequency.setValueAtTime(
+    variant === 'space' ? 1150 + jitter * 180 : 1950 + jitter * 520,
+    now
+  );
+  tapFilter.Q.setValueAtTime(1.85, now);
+
+  const tapGain = ctx.createGain();
+  tapGain.gain.setValueAtTime(0.001, now);
+  tapGain.gain.linearRampToValueAtTime(variant === 'space' ? 0.52 : 0.48, now + 0.0015);
+  tapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.019);
+
+  tapSrc.connect(tapFilter);
+  tapFilter.connect(tapGain);
+  tapGain.connect(presence);
+  tapSrc.start(now);
+  tapSrc.stop(now + 0.024);
+
+  // 4. Close-mic ASMR creamy keycap upstroke "thup-tick"
+  const upTime = now + (variant === 'space' ? 0.056 : 0.044);
+  const upOsc = ctx.createOscillator();
+  upOsc.type = 'sine';
+  upOsc.frequency.setValueAtTime(marbleStart * 1.12, upTime);
+  upOsc.frequency.exponentialRampToValueAtTime(marbleEnd * 1.18, upTime + 0.02);
+
+  const upGain = ctx.createGain();
+  upGain.gain.setValueAtTime(0.001, upTime);
+  upGain.gain.linearRampToValueAtTime(variant === 'space' ? 0.16 : 0.14, upTime + 0.0016);
+  upGain.gain.exponentialRampToValueAtTime(0.001, upTime + 0.024);
+
+  upOsc.connect(upGain);
+  upGain.connect(presence);
+  upOsc.start(upTime);
+  upOsc.stop(upTime + 0.028);
+
+  const upNoise = ctx.createBufferSource();
+  upNoise.buffer = pinkBuf;
+  const upFilter = ctx.createBiquadFilter();
+  upFilter.type = 'bandpass';
+  upFilter.frequency.setValueAtTime(variant === 'space' ? 1420 : 2350 + jitter * 320, upTime);
+  upFilter.Q.setValueAtTime(2.0, upTime);
+
+  const upNoiseGain = ctx.createGain();
+  upNoiseGain.gain.setValueAtTime(0.001, upTime);
+  upNoiseGain.gain.linearRampToValueAtTime(0.18, upTime + 0.0014);
+  upNoiseGain.gain.exponentialRampToValueAtTime(0.001, upTime + 0.013);
+
+  upNoise.connect(upFilter);
+  upFilter.connect(upNoiseGain);
+  upNoiseGain.connect(presence);
+  upNoise.start(upTime);
+  upNoise.stop(upTime + 0.018);
+}
+
+function playMouseClickSound(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
   const noiseBuf = getNoiseBuffer(ctx);
+  const jitter = Math.random();
 
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.setValueAtTime(-10, now);
-  comp.knee.setValueAtTime(12, now);
-  comp.ratio.setValueAtTime(6, now);
-  comp.attack.setValueAtTime(0.001, now);
-  comp.release.setValueAtTime(0.06, now);
-  comp.connect(ctx.destination);
+  // Crisp, smooth PC optical mouse microswitch click
+  const clickOut = ctx.createGain();
+  clickOut.gain.setValueAtTime(0.52, now);
+  clickOut.connect(ctx.destination);
 
-  const snapSrc = ctx.createBufferSource();
-  snapSrc.buffer = noiseBuf;
-  const snapFilter = ctx.createBiquadFilter();
-  snapFilter.type = 'bandpass';
-  snapFilter.frequency.setValueAtTime(2400 + Math.random() * 700, now);
-  snapFilter.Q.setValueAtTime(1.25, now);
-  const snapGain = ctx.createGain();
-  snapGain.gain.setValueAtTime(0.95, now);
-  snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
-  snapSrc.connect(snapFilter);
-  snapFilter.connect(snapGain);
-  snapGain.connect(comp);
-  snapSrc.start(now);
-  snapSrc.stop(now + 0.048);
+  // Down press crisp tick
+  const tickSrc = ctx.createBufferSource();
+  tickSrc.buffer = noiseBuf;
+  const tickFilter = ctx.createBiquadFilter();
+  tickFilter.type = 'bandpass';
+  tickFilter.frequency.setValueAtTime(3000 + jitter * 450, now);
+  tickFilter.Q.setValueAtTime(2.4, now);
 
-  const crunchSrc = ctx.createBufferSource();
-  crunchSrc.buffer = noiseBuf;
-  const crunchFilter = ctx.createBiquadFilter();
-  crunchFilter.type = 'highpass';
-  crunchFilter.frequency.setValueAtTime(3400, now + 0.012);
-  const crunchGain = ctx.createGain();
-  crunchGain.gain.setValueAtTime(0.001, now);
-  crunchGain.gain.linearRampToValueAtTime(0.7, now + 0.014);
-  crunchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-  crunchSrc.connect(crunchFilter);
-  crunchFilter.connect(crunchGain);
-  crunchGain.connect(comp);
-  crunchSrc.start(now + 0.01);
-  crunchSrc.stop(now + 0.05);
+  const tickGain = ctx.createGain();
+  tickGain.gain.setValueAtTime(0.85, now);
+  tickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.011);
 
-  const thockOsc = ctx.createOscillator();
-  thockOsc.type = 'triangle';
-  thockOsc.frequency.setValueAtTime(210 + Math.random() * 45, now);
-  thockOsc.frequency.exponentialRampToValueAtTime(72, now + 0.045);
-  const thockGain = ctx.createGain();
-  thockGain.gain.setValueAtTime(0.85, now);
-  thockGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  thockOsc.connect(thockGain);
-  thockGain.connect(comp);
-  thockOsc.start(now);
-  thockOsc.stop(now + 0.055);
+  tickSrc.connect(tickFilter);
+  tickFilter.connect(tickGain);
+  tickGain.connect(clickOut);
+  tickSrc.start(now);
+  tickSrc.stop(now + 0.015);
+
+  // Smooth damped plastic microswitch body
+  const bodyOsc = ctx.createOscillator();
+  bodyOsc.type = 'triangle';
+  bodyOsc.frequency.setValueAtTime(1450 + jitter * 180, now);
+  bodyOsc.frequency.exponentialRampToValueAtTime(420, now + 0.009);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0.32, now);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.011);
+
+  bodyOsc.connect(bodyGain);
+  bodyGain.connect(clickOut);
+  bodyOsc.start(now);
+  bodyOsc.stop(now + 0.014);
+
+  // Subtle smooth microswitch release ~48ms later
+  const relTime = now + 0.048;
+  const relSrc = ctx.createBufferSource();
+  relSrc.buffer = noiseBuf;
+  const relFilter = ctx.createBiquadFilter();
+  relFilter.type = 'bandpass';
+  relFilter.frequency.setValueAtTime(2350 + jitter * 260, relTime);
+  relFilter.Q.setValueAtTime(2.2, relTime);
+
+  const relGain = ctx.createGain();
+  relGain.gain.setValueAtTime(0.24, relTime);
+  relGain.gain.exponentialRampToValueAtTime(0.001, relTime + 0.008);
+
+  relSrc.connect(relFilter);
+  relFilter.connect(relGain);
+  relGain.connect(clickOut);
+  relSrc.start(relTime);
+  relSrc.stop(relTime + 0.012);
 }
 
 // --- Fully Invisible Working Custom Keyboard ---
@@ -493,18 +999,34 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
     };
   }, []);
 
-  // Global loud crunchy keyboard sound whenever anything clickable is clicked while enabled
+  // Global sound routing: soft honey ASMR keyboard for typing keys, smooth PC mouse click for everything else
   useEffect(() => {
     if (!open) return;
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      const keyEl = target.closest('[data-crunchy-key="true"]') as HTMLElement | null;
+      if (keyEl) {
+        const label = (keyEl.getAttribute('aria-label') || '').toLowerCase();
+        if (label === 'space') {
+          playSoftHoneyKeySound('space');
+        } else if (label === 'backspace') {
+          playSoftHoneyKeySound('backspace');
+        } else if (label === 'confirm') {
+          playSoftHoneyKeySound('enter');
+        } else {
+          playSoftHoneyKeySound('alpha');
+        }
+        return;
+      }
+
       const clickable = target.closest(
-        'button, a, [role="button"], input, textarea, select, [data-clickable="true"], [data-crunchy-key="true"]'
+        'button, a, [role="button"], input, textarea, select, [data-clickable="true"]'
       );
       if (clickable) {
-        playCrunchyKeySound();
+        playMouseClickSound();
       }
     };
 
@@ -748,7 +1270,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Backspace') {
         e.preventDefault();
-        playCrunchyKeySound();
+        playSoftHoneyKeySound('backspace');
         if (step === 'username') {
           setUsernameInput((prev) => prev.slice(0, -1));
           setErrorMsg(null);
@@ -757,7 +1279,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        playCrunchyKeySound();
+        playSoftHoneyKeySound('enter');
         if (step === 'username') {
           void handleContinueUsername();
         } else {
@@ -765,7 +1287,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         }
       } else if (e.key.length === 1) {
         e.preventDefault();
-        playCrunchyKeySound();
+        playSoftHoneyKeySound(e.key === ' ' ? 'space' : 'alpha');
         if (step === 'username') {
           setUsernameInput((prev) => prev + e.key);
           setErrorMsg(null);
@@ -962,82 +1484,22 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         id: 'friends',
         label: 'Friends',
         badge: friendsBadgeText ?? undefined,
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="9" cy="8" r="3" />
-            <path d="M3.8 19L5.2 14.5C5.5 13.5 6.4 12.8 7.5 12.8H10.5C11.6 12.8 12.5 13.5 12.8 14.5L14.2 19" />
-            <circle cx="16.5" cy="9.2" r="2.2" />
-            <path d="M15.8 13.5H17.5C18.4 13.5 19.2 14.1 19.5 15L20.5 19" />
-          </svg>
-        ),
+        icon: <RobloxFriendsMenuIcon />,
       },
       {
         id: 'communities',
         label: 'Communities',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="8" r="2.6" />
-            <path d="M7.8 19L9 14.5C9.3 13.5 10.2 12.8 11.2 12.8H12.8C13.8 12.8 14.7 13.5 15 14.5L16.2 19" />
-            <circle cx="5.8" cy="10.2" r="1.9" />
-            <path d="M3 18.5L4 15.2C4.2 14.5 4.8 14 5.5 14H6.8" />
-            <circle cx="18.2" cy="10.2" r="1.9" />
-            <path d="M21 18.5L20 15.2C19.8 14.5 19.2 14 18.5 14H17.2" />
-          </svg>
-        ),
+        icon: <RobloxCommunitiesMenuIcon />,
       },
       {
         id: 'inventory',
         label: 'Inventory',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M6.5 9.8C6.5 7.4 8.5 5.8 12 5.8C15.5 5.8 17.5 7.4 17.5 9.8V18.2C17.5 19.2 16.7 20 15.7 20H8.3C7.3 20 6.5 19.2 6.5 18.2V9.8Z" />
-            <path d="M9.6 5.8V4.9C9.6 3.9 10.6 3.2 12 3.2C13.4 3.2 14.4 3.9 14.4 4.9V5.8" />
-            <rect x="9.6" y="12.2" width="4.8" height="4" rx="0.8" />
-            <path d="M6.5 11.4H17.5" />
-          </svg>
-        ),
+        icon: <RobloxInventoryMenuIcon />,
       },
       {
         id: 'trades',
         label: 'Trades',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 9H17.5M14 5.5L17.5 9L14 12.5" />
-            <path d="M20 15H6.5M10 11.5L6.5 15L10 18.5" />
-          </svg>
-        ),
+        icon: <RobloxTradesMenuIcon />,
       },
       {
         id: 'messages',
@@ -1049,80 +1511,40 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
             className="w-[21px] h-[21px]"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.8"
+            strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
             <rect x="3.5" y="5.5" width="17" height="13" rx="1.8" />
-            <path d="M4 7L12 13L20 7" />
+            <path d="M4.2 7.2L12 12.8L19.8 7.2" />
           </svg>
         ),
       },
       {
         id: 'roblox-plus',
         label: 'Roblox Plus',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 3L19.8 7.5V16.5L12 21L4.2 16.5V7.5L12 3Z" />
-            <path d="M9.5 16.2V8.6H13.2C14.7 8.6 15.6 9.5 15.6 10.9C15.6 12.3 14.7 13.2 13.2 13.2H9.5" />
-          </svg>
-        ),
+        icon: <RobloxPlusMenuIcon />,
       },
       {
         id: 'settings',
         label: 'Settings',
         badge: '1',
-        icon: <Settings className="w-[21px] h-[21px]" strokeWidth={1.8} />,
+        icon: <RobloxGearMenuIcon />,
       },
       {
         id: 'help-safety',
         label: 'Help & Safety',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 3.5L19 6.3V11.8C19 16 15.9 19.3 12 20.8C8.1 19.3 5 16 5 11.8V6.3L12 3.5Z" />
-            <circle cx="12" cy="11.5" r="2.1" />
-          </svg>
-        ),
+        icon: <RobloxHelpMenuIcon />,
       },
       {
         id: 'learn',
         label: 'Learn',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            className="w-[21px] h-[21px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4.5 8.5L12 5L19.5 8.5L12 12L4.5 8.5Z" />
-            <path d="M8 10.2V13C8 14.8 9.8 16.2 12 16.2C14.2 16.2 16 14.8 16 13V10.2" />
-            <path d="M6.8 20C6.8 17.8 9.2 16.6 12 16.6C14.8 16.6 17.2 17.8 17.2 20" />
-          </svg>
-        ),
+        icon: <RobloxLearnMenuIcon />,
       },
       {
         id: 'create',
         label: 'Create',
-        icon: <RobloxTiltLogo className="w-[20px] h-[20px] text-[#202225]" />,
+        icon: <RobloxStudioIcon className="w-[20px] h-[20px] text-[#202225]" />,
       },
     ];
 
@@ -1138,8 +1560,20 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               aria-label="Open menu"
               className="relative w-[36px] h-[36px] flex items-center justify-center rounded-[8px] hover:bg-[#F3F4F6] text-[#202225] cursor-pointer"
             >
-              <Menu className="w-[23px] h-[23px]" strokeWidth={2.1} />
-              <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#335FFF]" />
+              <svg
+                viewBox="0 0 24 24"
+                className="w-[22px] h-[22px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 7h15" />
+                <path d="M4.5 12h15" />
+                <path d="M4.5 17h15" />
+              </svg>
+              <span className="absolute top-[6px] right-[5px] w-[7px] h-[7px] rounded-[1.5px] bg-[#335FFF] ring-[1.5px] ring-white" />
             </button>
 
             <button
@@ -1147,9 +1581,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               onClick={() => setHomeSubTab('for-you')}
               className="flex flex-col items-center gap-1 text-[#202225] cursor-pointer"
             >
-              <svg viewBox="0 0 24 24" className="w-[23px] h-[23px]" fill="#202225" aria-hidden="true">
-                <path d="M12 3.2L4.2 9.4V19.6C4.2 20.3 4.7 20.8 5.4 20.8H18.6C19.3 20.8 19.8 20.3 19.8 19.6V9.4L12 3.2Z" />
-              </svg>
+              <RobloxHomeFilledIcon className="w-[23px] h-[23px]" />
               <span className="text-[10.5px] font-bold">Home</span>
             </button>
 
@@ -1157,18 +1589,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               type="button"
               className="flex flex-col items-center gap-1 text-[#4B4E54] hover:text-[#202225] cursor-pointer"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="w-[23px] h-[23px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.65"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3L19.5 7.2V16.8L12 21L4.5 16.8V7.2L12 3Z" />
-                <path d="M12 12L19.5 7.2M12 12V21M12 12L4.5 7.2" />
-              </svg>
+              <RobloxBuildIcon className="w-[23px] h-[23px]" />
               <span className="text-[10.5px] font-medium">Build</span>
             </button>
 
@@ -1176,19 +1597,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               type="button"
               className="flex flex-col items-center gap-1 text-[#4B4E54] hover:text-[#202225] cursor-pointer"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="w-[23px] h-[23px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4.5 5.5H19.5V16.5H9.2L4.5 20V5.5Z" />
-                <path d="M8.5 9.8H15.5M8.5 12.8H13.5" />
-              </svg>
+              <RobloxChatBubbleIcon className="w-[23px] h-[23px]" />
               <span className="text-[10.5px] font-medium">Chat</span>
             </button>
 
@@ -1208,7 +1617,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
             aria-label="Create"
             className="text-[#202225] hover:opacity-75 cursor-pointer"
           >
-            <RobloxTiltLogo className="w-[20px] h-[20px]" />
+            <RobloxStudioIcon className="w-[20px] h-[20px]" />
           </button>
         </aside>
 
@@ -1249,7 +1658,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                 aria-label="Robux"
                 className="text-[#202225] hover:opacity-70 cursor-pointer shrink-0"
               >
-                <RobuxCoinIcon className="w-[21px] h-[21px]" />
+                <RobloxRobuxOutlineIcon className="w-[22px] h-[22px]" />
               </button>
 
               <button
@@ -1257,7 +1666,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                 aria-label="Notifications"
                 className="relative text-[#202225] hover:opacity-70 cursor-pointer shrink-0"
               >
-                <Bell className="w-[21px] h-[21px]" strokeWidth={2} />
+                <RobloxBellOutlineIcon className="w-[22px] h-[22px]" />
                 <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#335FFF] text-white text-[10px] font-bold flex items-center justify-center leading-none">
                   3
                 </span>
@@ -1301,21 +1710,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                 className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[106px] cursor-pointer"
               >
                 <div className="relative w-[92px] h-[92px] sm:w-[102px] sm:h-[102px] rounded-full bg-[#ECEEF1] flex items-center justify-center text-[#202225]">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[36px] h-[36px]"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="7" y="4.5" width="6.2" height="6.2" rx="1" transform="rotate(-12 10.1 7.6)" />
-                    <path d="M5 18.8L6.5 13.8C6.8 12.9 7.6 12.2 8.6 12.2H11.6" />
-                    <path d="M5 18.8H14" />
-                    <path d="M17.2 11.4V17.4M14.2 14.4H20.2" strokeWidth="1.85" />
-                  </svg>
+                  <RobloxAddFriendsIcon className="w-[38px] h-[38px]" />
                   {friendsCount > 0 && (
                     <span className="absolute top-1 right-1 min-w-[24px] h-[20px] px-1.5 rounded-full bg-[#335FFF] text-white text-[11px] font-bold flex items-center justify-center leading-none">
                       {formatCompactCount(friendsCount)}
@@ -1331,7 +1726,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
                 className="flex flex-col items-center gap-2 shrink-0 w-[96px] sm:w-[106px] cursor-pointer"
               >
                 <div className="w-[92px] h-[92px] sm:w-[102px] sm:h-[102px] rounded-full bg-[#ECEEF1] flex items-center justify-center text-[#202225]">
-                  <QrCode className="w-[36px] h-[36px]" strokeWidth={1.65} />
+                  <RobloxShareQrIcon className="w-[34px] h-[34px]" />
                 </div>
                 <span className="text-[12.5px] font-bold text-[#202225]">Share QR</span>
               </button>
@@ -1437,7 +1832,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
               {/* Robux Card */}
               <div className="rounded-[10px] border border-[#E5E7EB] px-3 py-2.5 flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <RobuxCoinIcon className="w-[19px] h-[19px]" />
+                  <RobloxRobuxOutlineIcon className="w-[20px] h-[20px] text-[#202225]" />
                   <span className="text-[14.5px] font-extrabold tabular-nums">0</span>
                 </div>
                 <button

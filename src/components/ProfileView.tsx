@@ -130,16 +130,16 @@ function formatJoinDate(iso: string | null): string {
   return `${dd}/${mm}/${yyyy}`;
 }
 
-function formatCompactCount(count: number): string {
+export function formatCompactCount(count: number): string {
   const n = Math.max(0, Math.floor(count));
   if (n >= 1_000_000_000) {
-    return `${Math.floor((n / 1_000_000_000) * 10) / 10}B`;
+    return `${(Math.floor((n / 1_000_000_000) * 10) / 10).toString().replace(/\.0$/, '')}B`;
   }
   if (n >= 1_000_000) {
-    return `${Math.floor((n / 1_000_000) * 10) / 10}M`;
+    return `${(Math.floor((n / 1_000_000) * 10) / 10).toString().replace(/\.0$/, '')}M`;
   }
   if (n >= 1_000) {
-    return `${Math.floor((n / 1_000) * 10) / 10}K`;
+    return `${(Math.floor((n / 1_000) * 10) / 10).toString().replace(/\.0$/, '')}K`;
   }
   return n.toLocaleString();
 }

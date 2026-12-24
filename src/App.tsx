@@ -52,6 +52,7 @@ import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchVie
 import { TransactionsView } from './components/TransactionsView';
 import { ProfileView } from './components/ProfileView';
 import { GiftCardCodeItem, RedeemCodesView } from './components/RedeemCodesView';
+import { FakeRareUsernameOverlay } from './components/FakeRareUsernameOverlay';
 import {
   TiktokOverlayItem,
   TiktokOverlayLayer,
@@ -216,6 +217,7 @@ export default function App() {
   const [sentBannerAmount, setSentBannerAmount] = useState<number | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [deviceMode, setDeviceMode] = useState<DevicePreviewMode>('pc');
+  const [fakeRareUsernameEnabled, setFakeRareUsernameEnabled] = useState<boolean>(false);
   const [uiDesignMode, setUiDesignMode] = useState<UiDesignMode>('normal');
   const [bonusBanner, setBonusBanner] = useState<BonusBannerId>('adopt-me');
   const [bundleGiftingEnabled, setBundleGiftingEnabled] = useState<boolean>(true);
@@ -2080,6 +2082,8 @@ export default function App() {
         }}
         uiDesignMode={uiDesignMode}
         onChangeUiDesignMode={(mode) => setUiDesignMode(mode)}
+        fakeRareUsernameEnabled={fakeRareUsernameEnabled}
+        onToggleFakeRareUsername={(enabled) => setFakeRareUsernameEnabled(enabled)}
         bonusBanner={bonusBanner}
         onChangeBonusBanner={(banner) => setBonusBanner(banner)}
         bundleGiftingEnabled={bundleGiftingEnabled}
@@ -2180,6 +2184,11 @@ export default function App() {
         onRemoveItem={(id) => {
           setTiktokItems((prev) => prev.filter((item) => item.id !== id));
         }}
+      />
+
+      <FakeRareUsernameOverlay
+        open={fakeRareUsernameEnabled}
+        onExit={() => setFakeRareUsernameEnabled(false)}
       />
 
       <SwitchAccountsModal

@@ -1060,6 +1060,255 @@ async function startServer() {
     }
   });
 
+  app.get('/api/roblox/friends', async (req, res) => {
+    const rawId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+    if (!VALID_USER_ID_RE.test(rawId)) {
+      res.status(400).json({ error: 'Valid numeric userId is required.' });
+      return;
+    }
+
+    try {
+      const [friendsResp, countResp] = await Promise.all([
+        fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(rawId)}/friends`, {
+          headers: { Accept: 'application/json' },
+        })
+          .then((r) =>
+            r.ok
+              ? (r.json() as Promise<{
+                  data?: Array<{
+                    id?: number;
+                    name?: string;
+                    displayName?: string;
+                    isOnline?: boolean;
+                  }>;
+                }>)
+              : null
+          )
+          .catch(() => null),
+        fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(rawId)}/friends/count`, {
+          headers: { Accept: 'application/json' },
+        })
+          .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
+          .catch(() => null),
+      ]);
+
+      const rawFriends = (friendsResp?.data ?? [])
+        .filter((f): f is { id: number; name?: string; displayName?: string; isOnline?: boolean } =>
+          typeof f.id === 'number' && Number.isFinite(f.id)
+        )
+        .slice(0, 24);
+
+      if (rawFriends.length === 0) {
+        res.json({
+          count: typeof countResp?.count === 'number' ? countResp.count : 0,
+          data: [],
+        });
+        return;
+      }
+
+      const friendIds = rawFriends.map((f) => f.id);
+      const [headshotMap, usersBatchJson] = await Promise.all([
+        fetchBatchAvatarHeadshots(friendIds),
+        fetch('https://users.roblox.com/v1/users', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ userIds: friendIds, excludeBannedUsers: false }),
+        })
+          .then((r) =>
+            r.ok
+              ? (r.json() as Promise<{
+                  data?: Array<{ id?: number; name?: string; displayName?: string }>;
+                }>)
+              : null
+          )
+          .catch(() => null),
+      ]);
+
+      const userMetaMap = new Map<number, { name: string; displayName: string }>();
+      for (const u of usersBatchJson?.data ?? []) {
+        if (typeof u.id === 'number' && typeof u.name === 'string') {
+          userMetaMap.set(u.id, {
+            name: u.name,
+            displayName: typeof u.displayName === 'string' && u.displayName ? u.displayName : u.name,
+          });
+        }
+      }
+
+      const items = rawFriends.map((f) => {
+        const meta = userMetaMap.get(f.id);
+        const fallbackName = typeof f.name === 'string' && f.name ? f.name : `User${f.id}`;
+        const fallbackDisplay =
+          typeof f.displayName === 'string' && f.displayName ? f.displayName : fallbackName;
+        return {
+          id: f.id,
+          username: meta?.name ?? fallbackName,
+          displayName: meta?.displayName ?? fallbackDisplay,
+          avatarUrl: headshotMap.get(f.id) ?? null,
+          isOnline: Boolean(f.isOnline),
+        };
+      });
+
+      res.json({
+        count: typeof countResp?.count === 'number' ? countResp.count : items.length,
+        data: items,
+      });
+    } catch {
+      res.status(502).json({ error: 'Unable to reach Roblox friends servers right now.' });
+    }
+  });
+
+  app.get('/api/roblox/user-games', async (req, res) => {
+    const rawId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+    if (!VALID_USER_ID_RE.test(rawId)) {
+      res.status(400).json({ error: 'Valid numeric userId is required.' });
+      return;
+    }
+
+    try {
+      const gamesResp = await fetch(
+        `https://games.roblox.com/v2/users/${encodeURIComponent(
+          rawId
+        )}/games?accessFilter=2&limit=10&sortOrder=Asc`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!gamesResp.ok) {
+        res.json({ data: [] });
+        return;
+      }
+      const gamesJson = (await gamesResp.json()) as {
+        data?: Array<{
+          id?: number;
+          name?: string;
+          rootPlace?: { id?: number };
+          placeVisits?: number;
+        }>;
+      };
+
+      const rawGames = (gamesJson.data ?? []).filter(
+        (g): g is { id: number; name: string; rootPlace?: { id?: number }; placeVisits?: number } =>
+          typeof g.id === 'number' && typeof g.name === 'string' && g.name.trim().length > 0
+      );
+
+      if (rawGames.length === 0) {
+        res.json({ data: [] });
+        return;
+      }
+
+      const universeIds = rawGames.map((g) => g.id);
+      const thumbMap = new Map<number, string>();
+      try {
+        const thumbResp = await fetch(
+          `https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${encodeURIComponent(
+            universeIds.join(',')
+          )}&countPerUniverse=1&defaults=true&size=768x432&format=Png&isCircular=false`,
+          { headers: { Accept: 'application/json' } }
+        );
+        if (thumbResp.ok) {
+          const thumbJson = (await thumbResp.json()) as {
+            data?: Array<{
+              universeId?: number;
+              thumbnails?: Array<{ imageUrl?: string }>;
+            }>;
+          };
+          for (const entry of thumbJson.data ?? []) {
+            const url = entry.thumbnails?.[0]?.imageUrl;
+            if (typeof entry.universeId === 'number' && isSafeRobloxCdnUrl(url)) {
+              thumbMap.set(entry.universeId, url);
+            }
+          }
+        }
+      } catch {
+        // Ignore thumbnail failures
+      }
+
+      const missingIds = universeIds.filter((id) => !thumbMap.has(id));
+      if (missingIds.length > 0) {
+        try {
+          const iconResp = await fetch(
+            `https://thumbnails.roblox.com/v1/games/icons?universeIds=${encodeURIComponent(
+              missingIds.join(',')
+            )}&returnPolicy=PlaceHolder&size=512x512&format=Png&isCircular=false`,
+            { headers: { Accept: 'application/json' } }
+          );
+          if (iconResp.ok) {
+            const iconJson = (await iconResp.json()) as {
+              data?: Array<{ targetId?: number; imageUrl?: string }>;
+            };
+            for (const entry of iconJson.data ?? []) {
+              if (typeof entry.targetId === 'number' && isSafeRobloxCdnUrl(entry.imageUrl)) {
+                thumbMap.set(entry.targetId, entry.imageUrl);
+              }
+            }
+          }
+        } catch {
+          // Ignore icon fallback failures
+        }
+      }
+
+      res.json({
+        data: rawGames.map((g) => ({
+          id: g.id,
+          name: g.name,
+          rootPlaceId: typeof g.rootPlace?.id === 'number' ? g.rootPlace.id : null,
+          visits: typeof g.placeVisits === 'number' ? g.placeVisits : 0,
+          thumbnailUrl: thumbMap.get(g.id) ?? null,
+        })),
+      });
+    } catch {
+      res.json({ data: [] });
+    }
+  });
+
+  app.post('/api/roblox/asset-prices', async (req, res) => {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = rawIds
+      .filter((v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0)
+      .slice(0, 30);
+
+    if (ids.length === 0) {
+      res.json({ prices: {} });
+      return;
+    }
+
+    try {
+      const resp = await fetch('https://catalog.roblox.com/v1/catalog/items/details', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          items: ids.map((id: number) => ({ itemType: 1, id })),
+        }),
+      });
+      if (!resp.ok) {
+        res.json({ prices: {} });
+        return;
+      }
+      const json = (await resp.json()) as {
+        data?: Array<{ id?: number; price?: number | null; lowestPrice?: number | null }>;
+      };
+      const prices: Record<string, number | null> = {};
+      for (const item of json.data ?? []) {
+        if (typeof item.id === 'number') {
+          const val =
+            typeof item.price === 'number'
+              ? item.price
+              : typeof item.lowestPrice === 'number'
+                ? item.lowestPrice
+                : null;
+          prices[String(item.id)] = val;
+        }
+      }
+      res.json({ prices });
+    } catch {
+      res.json({ prices: {} });
+    }
+  });
+
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));

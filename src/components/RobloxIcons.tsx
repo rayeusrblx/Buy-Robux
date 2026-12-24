@@ -30,15 +30,17 @@ export function RobloxTiltLogo({ className = 'w-[22px] h-[22px]' }: { className?
 }
 
 export function RobloxWordmark({ className = '' }: { className?: string }) {
+  const hasHeight = /\bh-\[|\bh-\d|\bh-full/.test(className);
+  const needsInvert = /\btext-white\b/.test(className) && !/\binvert\b/.test(className);
   return (
-    <span
-      className={`inline-flex items-center font-['Montserrat',sans-serif] font-black text-[18px] leading-none tracking-[-0.025em] select-none ${className}`}
-      aria-label="ROBLOX"
-    >
-      <span>R</span>
-      <RobloxTiltLogo className="w-[15px] h-[15px] mx-[0.5px] -mt-[0.5px] shrink-0" />
-      <span>BLOX</span>
-    </span>
+    <img
+      src="/assets/ui/roblox-wordmark.png"
+      alt="ROBLOX"
+      draggable={false}
+      className={`inline-block w-auto object-contain select-none shrink-0 ${
+        hasHeight ? '' : 'h-[17px]'
+      } ${needsInvert ? 'brightness-0 invert' : ''} ${className}`}
+    />
   );
 }
 

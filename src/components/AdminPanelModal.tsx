@@ -180,6 +180,8 @@ export interface AdminPanelModalProps {
   onOpenMarketplacePage?: () => void;
   deviceMode: DevicePreviewMode;
   onChangeDeviceMode: (mode: DevicePreviewMode) => void;
+  fakeRareUsernameEnabled: boolean;
+  onToggleFakeRareUsername: (enabled: boolean) => void;
   uiDesignMode: UiDesignMode;
   onChangeUiDesignMode: (mode: UiDesignMode) => void;
   bonusBanner: BonusBannerId;
@@ -446,6 +448,8 @@ export function AdminPanelModal({
   onOpenMarketplacePage,
   deviceMode,
   onChangeDeviceMode,
+  fakeRareUsernameEnabled,
+  onToggleFakeRareUsername,
   uiDesignMode,
   onChangeUiDesignMode,
   bonusBanner,
@@ -1058,8 +1062,8 @@ export function AdminPanelModal({
                                   <RobloxSelectBadge compact isDark={isDark} />
                                 ) : (
                                   <RobloxWordmark
-                                    className={`text-[9.5px] ${
-                                      isDark ? 'text-white' : 'text-[#202225]'
+                                    className={`h-[9px] ${
+                                      isDark ? 'text-white' : 'opacity-90'
                                     }`}
                                   />
                                 )}
@@ -4379,6 +4383,65 @@ export function AdminPanelModal({
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Fake Rare Username Mode */}
+                <div
+                  className={`rounded-[14px] border p-4 flex items-center justify-between gap-4 flex-wrap ${
+                    isDark ? 'bg-[#141821] border-[#242936]' : 'bg-white border-[#e6e7ec]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <User className="w-4 h-4 text-[#2558FF]" />
+                      <h4 className="text-[14.5px] font-bold">Fake Rare Username</h4>
+                    </div>
+                    <p
+                      className={`text-[12px] mt-0.5 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                      }`}
+                    >
+                      Launch the custom dark Roblox sign-in screen with see-through keyboard,
+                      loud crunchy key sounds, real account lookup, friends, currently wearing
+                      items, and created games.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        fakeRareUsernameEnabled
+                          ? 'bg-[#2558FF]/15 text-[#2558FF]'
+                          : isDark
+                            ? 'bg-[#222836] text-[#9CA3AF]'
+                            : 'bg-[#eef0f4] text-[#606266]'
+                      }`}
+                    >
+                      {fakeRareUsernameEnabled ? 'Enabled' : 'Off'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !fakeRareUsernameEnabled;
+                        onToggleFakeRareUsername(next);
+                        if (next) {
+                          onClose();
+                          onShowToast('Fake Rare Username enabled.');
+                        } else {
+                          onShowToast('Fake Rare Username disabled.');
+                        }
+                      }}
+                      className={`px-3.5 h-[34px] rounded-[9px] text-[12px] font-bold transition-colors cursor-pointer ${
+                        fakeRareUsernameEnabled
+                          ? isDark
+                            ? 'bg-[#222836] hover:bg-[#2C3447] text-white'
+                            : 'bg-[#eef0f4] hover:bg-[#e1e4ea] text-[#202225]'
+                          : 'bg-[#2558FF] hover:bg-[#1E4BE0] text-white'
+                      }`}
+                    >
+                      {fakeRareUsernameEnabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

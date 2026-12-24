@@ -236,7 +236,7 @@ export function TopNavBar({
         >
           {isKids ? (
             <span className="inline-flex items-center gap-2 text-white">
-              <RobloxWordmark />
+              <RobloxWordmark className="h-[17px] text-white" />
               <RobloxKidsBadge />
             </span>
           ) : ageCheckMode === 'select' ? (
@@ -244,7 +244,7 @@ export function TopNavBar({
               <RobloxSelectLogo />
             </span>
           ) : (
-            <RobloxWordmark className={isDark ? 'text-white' : 'text-[#202225]'} />
+            <RobloxWordmark className={`h-[17px] ${isDark ? 'text-white' : 'opacity-90'}`} />
           )}
         </button>
 

@@ -13,7 +13,7 @@ export type SidebarProfileStyle = 'compact' | 'detailed';
 
 export type ConfirmationTickColor = 'black' | 'green';
 
-export type GiftButtonColor = 'green' | 'white';
+export type GiftButtonColor = 'green' | 'white' | 'blue';
 
 export type BuyRobuxUiStyle = 'classic' | 'glass';
 

@@ -51,6 +51,7 @@ import { CreateHubView } from './components/CreateHubView';
 import { PeopleSearchView, RealRobloxPerson } from './components/PeopleSearchView';
 import { TransactionsView } from './components/TransactionsView';
 import { ProfileView } from './components/ProfileView';
+import { GiftCardCodeItem, RedeemCodesView } from './components/RedeemCodesView';
 import {
   TiktokOverlayItem,
   TiktokOverlayLayer,
@@ -175,11 +176,40 @@ export default function App() {
   const [peopleSearchQuery, setPeopleSearchQuery] = useState<string | null>(null);
   const [transactionsViewOpen, setTransactionsViewOpen] = useState<boolean>(false);
   const [profileViewOpen, setProfileViewOpen] = useState<boolean>(false);
+  const [redeemViewOpen, setRedeemViewOpen] = useState<boolean>(false);
   const [profilePresenceStatus, setProfilePresenceStatus] = useState<ProfilePresenceStatus>('online');
   const [ageCheckMode, setAgeCheckMode] = useState<AgeCheckMode>('select');
   const [profileBioOverride, setProfileBioOverride] = useState<string | null>(null);
   const [tiktokItems, setTiktokItems] = useState<TiktokOverlayItem[]>([]);
   const [tiktokLocked, setTiktokLocked] = useState<boolean>(false);
+  const [giftCardCodes, setGiftCardCodes] = useState<GiftCardCodeItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('rblx-plus-gift-cards');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item): item is GiftCardCodeItem =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          typeof item.code === 'string' &&
+          typeof item.amount === 'number' &&
+          Number.isFinite(item.amount) &&
+          item.amount > 0 &&
+          typeof item.createdAt === 'number'
+      );
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('rblx-plus-gift-cards', JSON.stringify(giftCardCodes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [giftCardCodes]);
   const [incomingRobux, setIncomingRobux] = useState<number>(0);
   const [outgoingRobux, setOutgoingRobux] = useState<number>(0);
   const [featuredBundle, setFeaturedBundle] = useState<FeaturedBundleId>('korblox-deathspeaker');
@@ -789,6 +819,7 @@ export default function App() {
     setActiveSidebarNav(id);
     setPeopleSearchQuery(null);
     setTransactionsViewOpen(false);
+    setRedeemViewOpen(false);
     setProfileViewOpen(id === 'profile');
     if (id === 'profile') {
       return;
@@ -1025,6 +1056,7 @@ export default function App() {
             setPeopleSearchQuery(null);
             setTransactionsViewOpen(false);
             setProfileViewOpen(false);
+            setRedeemViewOpen(false);
             setActiveTopTab('Robux');
             setActiveSidebarNav('roblox-plus');
             setLoginAudioLocked(false);
@@ -1056,6 +1088,7 @@ export default function App() {
           setPeopleSearchQuery(null);
           setTransactionsViewOpen(false);
           setProfileViewOpen(false);
+          setRedeemViewOpen(false);
           setActiveTopTab(tab);
           if (tab !== 'Robux') {
             showToast(`Viewing ${tab}`);
@@ -1064,6 +1097,7 @@ export default function App() {
         onOpenProfile={() => {
           setPeopleSearchQuery(null);
           setTransactionsViewOpen(false);
+          setRedeemViewOpen(false);
           setProfileViewOpen(true);
           setActiveSidebarNav('profile');
         }}
@@ -1085,14 +1119,19 @@ export default function App() {
             setPeopleSearchQuery(null);
             setTransactionsViewOpen(false);
             setProfileViewOpen(false);
+            setRedeemViewOpen(false);
             setActiveTopTab('Robux');
             setActiveSidebarNav('roblox-plus');
           } else if (action === 'transactions') {
             setPeopleSearchQuery(null);
             setProfileViewOpen(false);
+            setRedeemViewOpen(false);
             setTransactionsViewOpen(true);
           } else if (action === 'redeem-codes') {
-            setInfoModalMode('redeem-codes');
+            setPeopleSearchQuery(null);
+            setTransactionsViewOpen(false);
+            setProfileViewOpen(false);
+            setRedeemViewOpen(true);
           }
         }}
         onGearMenuAction={(action: GearMenuAction) => {
@@ -1115,6 +1154,7 @@ export default function App() {
         onSearchCategory={(category: SearchCategory, q: string) => {
           setTransactionsViewOpen(false);
           setProfileViewOpen(false);
+          setRedeemViewOpen(false);
           setMobileSidebarOpen(false);
           if (category === 'people' || category === 'communities') {
             setPeopleSearchQuery(q);
@@ -1161,6 +1201,8 @@ export default function App() {
               onClick={() => {
                 setPeopleSearchQuery(null);
                 setTransactionsViewOpen(false);
+                setProfileViewOpen(false);
+                setRedeemViewOpen(false);
                 setMobileSidebarOpen(false);
                 setActiveTopTab(tab);
                 if (tab !== 'Robux') {
@@ -1226,7 +1268,7 @@ export default function App() {
           }`}
         >
           {/* Floating Top-Right Robux Balance & Send Pill (Robux/Plus page only) */}
-          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && !profileViewOpen && (
+          {peopleSearchQuery === null && activeTopTab !== 'Marketplace' && !transactionsViewOpen && !profileViewOpen && !redeemViewOpen && (
             <div
               className={`flex w-fit ml-auto mr-3 mt-3 ${
                 deviceMode === 'mobile'
@@ -1512,7 +1554,10 @@ export default function App() {
               }}
               onFooterLinkClick={(label) => {
                 if (label === 'Buy Gift Cards') {
-                  setInfoModalMode('redeem-codes');
+                  setPeopleSearchQuery(null);
+                  setTransactionsViewOpen(false);
+                  setProfileViewOpen(false);
+                  setRedeemViewOpen(true);
                 } else if (label === 'Help') {
                   setInfoModalMode('help-safety');
                 }
@@ -1531,7 +1576,30 @@ export default function App() {
               colorTheme={effectiveColorTheme}
               onFooterLinkClick={(label) => {
                 if (label === 'Buy Gift Cards') {
-                  setInfoModalMode('redeem-codes');
+                  setPeopleSearchQuery(null);
+                  setTransactionsViewOpen(false);
+                  setProfileViewOpen(false);
+                  setRedeemViewOpen(true);
+                } else if (label === 'Help') {
+                  setInfoModalMode('help-safety');
+                }
+              }}
+            />
+          ) : redeemViewOpen ? (
+            <RedeemCodesView
+              colorTheme={effectiveColorTheme}
+              customCodes={giftCardCodes}
+              onCreditRobux={(amount, redeemedCode) => {
+                setRobuxBalance((prev) => prev + amount);
+                setIncomingRobux((prev) => prev + amount);
+                showToast(`Redeemed ${redeemedCode} (+${amount.toLocaleString()} Robux).`);
+              }}
+              onFooterLinkClick={(label) => {
+                if (label === 'Buy Gift Cards') {
+                  setPeopleSearchQuery(null);
+                  setTransactionsViewOpen(false);
+                  setProfileViewOpen(false);
+                  setRedeemViewOpen(true);
                 } else if (label === 'Help') {
                   setInfoModalMode('help-safety');
                 }
@@ -1731,7 +1799,10 @@ export default function App() {
                 colorTheme={effectiveColorTheme}
                 onFooterLinkClick={(label) => {
                   if (label === 'Buy Gift Cards') {
-                    setInfoModalMode('redeem-codes');
+                    setPeopleSearchQuery(null);
+                    setTransactionsViewOpen(false);
+                    setProfileViewOpen(false);
+                    setRedeemViewOpen(true);
                   } else if (label === 'Help') {
                     setInfoModalMode('help-safety');
                   }
@@ -1793,6 +1864,7 @@ export default function App() {
         plsDonateItemImageUrl={plsDonateItemImageUrl}
         tickColor={tickColor}
         colorTheme={effectiveColorTheme}
+        forceMobile={deviceMode === 'mobile'}
         onClose={() => {
           setSendRobuxOpen(false);
           setSendRobuxRecipient(null);
@@ -1815,6 +1887,7 @@ export default function App() {
         friends={adminFriends}
         colorTheme={effectiveColorTheme}
         giftBundleOptionStyle={giftBundleOptionStyle}
+        forceMobile={deviceMode === 'mobile'}
         onClose={() => setGiftItemTarget(null)}
         onSendGift={(item, _recipientUsername, chargedPrice) => {
           const cost = typeof chargedPrice === 'number' ? chargedPrice : item.price;
@@ -1988,6 +2061,7 @@ export default function App() {
         onOpenTransactionsPage={() => {
           setPeopleSearchQuery(null);
           setProfileViewOpen(false);
+          setRedeemViewOpen(false);
           setTransactionsViewOpen(true);
         }}
         featuredBundle={featuredBundle}
@@ -1996,6 +2070,7 @@ export default function App() {
           setPeopleSearchQuery(null);
           setTransactionsViewOpen(false);
           setProfileViewOpen(false);
+          setRedeemViewOpen(false);
           setActiveTopTab('Marketplace');
         }}
         deviceMode={deviceMode}
@@ -2057,6 +2132,39 @@ export default function App() {
         onClearTiktokItems={() => {
           setTiktokItems([]);
           showToast('Cleared all TikTok overlays.');
+        }}
+        giftCardCodes={giftCardCodes}
+        onCreateGiftCard={(rawCode, amount) => {
+          const sanitized = rawCode.replace(/[^A-Za-z0-9-]/g, '').toUpperCase().trim();
+          const normalized = sanitized.replace(/-/g, '');
+          if (!normalized) {
+            return { ok: false, error: 'Code must include at least one letter or number.' };
+          }
+          if (!Number.isFinite(amount) || amount <= 0) {
+            return { ok: false, error: 'Amount must be greater than 0.' };
+          }
+          const exists = giftCardCodes.some(
+            (card) => card.code.replace(/[\s-]+/g, '').toUpperCase() === normalized
+          );
+          if (exists) {
+            return { ok: false, error: 'That gift card code already exists.' };
+          }
+          const nextItem: GiftCardCodeItem = {
+            id: `gc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            code: sanitized,
+            amount: Math.floor(amount),
+            createdAt: Date.now(),
+          };
+          setGiftCardCodes((prev) => [nextItem, ...prev]);
+          return { ok: true };
+        }}
+        onDeleteGiftCard={(id) => {
+          setGiftCardCodes((prev) => prev.filter((card) => card.id !== id));
+          showToast('Deleted gift card code.');
+        }}
+        onClearGiftCards={() => {
+          setGiftCardCodes([]);
+          showToast('Cleared all gift card codes.');
         }}
         onShowToast={showToast}
       />

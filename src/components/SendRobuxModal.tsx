@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { AlertTriangle, Calendar, Check, Info, Pencil, Search, Users, X } from 'lucide-react';
 import { AdminFriend, ConfirmationStyle, formatRobuxDisplay } from './AdminPanelModal';
 import { BlueExplosionIcon, RobloxPlusHexIcon, RobuxCoinIcon, VerifiedBadgeIcon } from './RobloxIcons';
@@ -66,6 +66,7 @@ interface SendRobuxModalProps {
   plsDonateItemImageUrl?: string | null;
   tickColor?: ConfirmationTickColor;
   colorTheme?: 'light' | 'dark';
+  forceMobile?: boolean;
   onClose: () => void;
   onPlsDonateCompleteClose?: () => void;
   onSend: (recipient: string, amount: number) => void;
@@ -89,6 +90,7 @@ export function SendRobuxModal({
   plsDonateItemImageUrl = null,
   tickColor = 'black',
   colorTheme = 'light',
+  forceMobile = false,
   onClose,
   onPlsDonateCompleteClose,
   onSend,
@@ -108,7 +110,11 @@ export function SendRobuxModal({
   const [plsBuyReady, setPlsBuyReady] = useState(false);
   const [plsBuyClicked, setPlsBuyClicked] = useState(false);
   const [overrideBuyPrice, setOverrideBuyPrice] = useState<number | null>(null);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
 
+  const dragControls = useDragControls();
   const amountInputRef = useRef<HTMLInputElement>(null);
   const plsAmountInputRef = useRef<HTMLInputElement>(null);
   const prevPropPriceRef = useRef<number>(plsDonateItemPrice);
@@ -117,6 +123,16 @@ export function SendRobuxModal({
   const plsBuySweepTimerRef = useRef<number | null>(null);
   const plsBuyClickTimerRef = useRef<number | null>(null);
   const isDark = colorTheme === 'dark';
+  const isMobileSheet = forceMobile || isNarrowViewport;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsNarrowViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const hydrateRecipientDetails = async (query: string, current: RecipientProfile) => {
     try {
@@ -471,35 +487,77 @@ export function SendRobuxModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1.5px] flex items-center justify-center p-4"
+          className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-[1.5px] flex justify-center ${
+            isMobileSheet ? 'items-end p-0' : 'items-center p-4'
+          }`}
           onClick={handleRequestClose}
           role="dialog"
           aria-modal="true"
           aria-label="Send Robux"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            key={isMobileSheet ? 'send-robux-sheet' : 'send-robux-modal'}
+            initial={isMobileSheet ? { y: '100%', opacity: 1 } : { opacity: 0, scale: 0.94, y: 12 }}
+            animate={isMobileSheet ? { y: 0, opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={isMobileSheet ? { y: '100%', opacity: 1 } : { opacity: 0, scale: 0.94, y: 12 }}
+            transition={
+              isMobileSheet
+                ? { type: 'spring', stiffness: 360, damping: 34 }
+                : { type: 'spring', stiffness: 380, damping: 28 }
+            }
+            drag={isMobileSheet ? 'y' : false}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.06, bottom: 0.85 }}
+            onDragEnd={(_event, info) => {
+              if (!isMobileSheet) return;
+              if (info.offset.y > 90 || info.velocity.y > 500) {
+                handleRequestClose();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full rounded-[18px] shadow-[0_24px_60px_rgba(0,0,0,0.34)] overflow-hidden transition-colors ${
+            className={`w-full shadow-[0_24px_60px_rgba(0,0,0,0.34)] transition-colors ${
+              isMobileSheet
+                ? 'rounded-t-[18px] rounded-b-none max-h-[90%] flex flex-col pb-[env(safe-area-inset-bottom)] overflow-hidden'
+                : 'rounded-[18px] overflow-hidden'
+            } ${
               step === 'pls-donate-buy-item' || step === 'pls-donate-purchased'
-                ? 'max-w-[440px] bg-[#1B1D22] border border-[#2C303A] text-white'
+                ? `${isMobileSheet ? 'max-w-none' : 'max-w-[440px]'} bg-[#1B1D22] border border-[#2C303A] text-white ${isMobileSheet ? 'border-b-0' : ''}`
                 : step === 'pls-donate-confirm'
                   ? isDark
-                    ? 'max-w-[410px] bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
-                    : 'max-w-[410px] bg-white text-[#202225]'
+                    ? `${isMobileSheet ? 'max-w-none border-b-0' : 'max-w-[410px]'} bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]`
+                    : `${isMobileSheet ? 'max-w-none' : 'max-w-[410px]'} bg-white text-[#202225]`
                   : isDark
-                    ? 'max-w-[495px] bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]'
-                    : 'max-w-[495px] bg-white text-[#202225]'
+                    ? `${isMobileSheet ? 'max-w-none border-b-0' : 'max-w-[495px]'} bg-[#171B24] border border-[#2A3142] text-[#F3F4F6]`
+                    : `${isMobileSheet ? 'max-w-none' : 'max-w-[495px]'} bg-white text-[#202225]`
             }`}
           >
+            {/* Mobile Draggable Grab Handle (-) */}
+            {isMobileSheet && (
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                aria-label="Drag down to close"
+                className="w-full pt-2.5 pb-1 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
+              >
+                <span
+                  className={`w-[38px] h-[4px] rounded-full ${
+                    step === 'pls-donate-buy-item' || step === 'pls-donate-purchased' || isDark
+                      ? 'bg-[#6B7280]'
+                      : 'bg-[#5B606A]'
+                  }`}
+                />
+              </div>
+            )}
+
             {/* Modal Header */}
             {step !== 'pls-donate-confirm' &&
               step !== 'pls-donate-buy-item' &&
               step !== 'pls-donate-purchased' && (
-                <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+                <div
+                  onPointerDown={isMobileSheet ? (e) => dragControls.start(e) : undefined}
+                  className={`px-6 ${isMobileSheet ? 'pt-2 touch-none' : 'pt-5'} pb-3 flex items-center justify-between gap-3 shrink-0`}
+                >
                   <div className="flex items-center gap-2.5">
                     <RobloxPlusHexIcon
                       className={`w-[24px] h-[24px] ${isDark ? 'brightness-0 invert' : ''}`}
@@ -539,6 +597,7 @@ export function SendRobuxModal({
                 </div>
               )}
 
+            <div className={isMobileSheet ? 'overflow-y-auto flex-1 min-h-0' : ''}>
             <AnimatePresence mode="wait">
               {/* STEP 1: Friend Picker & Live Search */}
               {step === 'pick-recipient' && (
@@ -1475,6 +1534,7 @@ export function SendRobuxModal({
                 </motion.div>
               )}
             </AnimatePresence>
+            </div>
           </motion.div>
         </motion.div>
       )}

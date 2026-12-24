@@ -24,6 +24,7 @@ import {
   Plus,
   Send,
   ShoppingBag,
+  Shuffle,
   Smartphone,
   Sparkles,
   Tablet,
@@ -64,6 +65,7 @@ import {
 } from '../data/themes';
 import { ProfilePresenceIcon } from './ProfileView';
 import { TiktokOverlayItem, TiktokOverlayType } from './TiktokOverlayLayer';
+import { GiftCardCodeItem } from './RedeemCodesView';
 import {
   AccessKeyItem,
   formatRemainingDuration,
@@ -82,7 +84,8 @@ export type AdminTabId =
   | 'marketplace'
   | 'devices'
   | 'notifications-banners'
-  | 'tiktok';
+  | 'tiktok'
+  | 'gift-card';
 
 export type AdminPanelMode = 'normal' | 'breakup';
 
@@ -200,6 +203,10 @@ export interface AdminPanelModalProps {
   onUpdateTiktokItem: (id: string, patch: Partial<TiktokOverlayItem>) => void;
   onRemoveTiktokItem: (id: string) => void;
   onClearTiktokItems: () => void;
+  giftCardCodes: GiftCardCodeItem[];
+  onCreateGiftCard: (code: string, amount: number) => { ok: boolean; error?: string };
+  onDeleteGiftCard: (id: string) => void;
+  onClearGiftCards: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -231,6 +238,12 @@ const ADMIN_TABS: {
     label: 'Tiktok',
     shortLabel: 'Tiktok',
     icon: Video,
+  },
+  {
+    id: 'gift-card',
+    label: 'Gift Card',
+    shortLabel: 'Gift Card',
+    icon: Gift,
   },
 ];
 
@@ -276,10 +289,30 @@ function createAllOpenMiniTabs(): Record<AdminTabId, boolean> {
     devices: true,
     'notifications-banners': true,
     tiktok: true,
+    'gift-card': true,
   };
 }
 
 const ROBUX_PRESETS = [0, 170, 1000, 10000, 49400, 100000];
+const GIFT_CARD_AMOUNT_PRESETS = [100, 500, 1000, 5000, 10000, 50000];
+const GIFT_CARD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function sanitizeGiftCardCode(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9-]/g, '').toUpperCase();
+}
+
+function generateRandomGiftCardCode(): string {
+  const bytes = new Uint8Array(12);
+  if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 12; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const chars = Array.from(bytes, (b) => GIFT_CARD_CHARS[b % GIFT_CARD_CHARS.length]).join('');
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
 
 export function formatRobuxDisplay(amount: number, compact: boolean): string {
   if (!compact || amount < 10000) return amount.toLocaleString();
@@ -433,11 +466,19 @@ export function AdminPanelModal({
   onUpdateTiktokItem,
   onRemoveTiktokItem,
   onClearTiktokItems,
+  giftCardCodes,
+  onCreateGiftCard,
+  onDeleteGiftCard,
+  onClearGiftCards,
   onShowToast,
 }: AdminPanelModalProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('account');
   const [draftTiktokText, setDraftTiktokText] = useState<string>('');
   const tiktokFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [draftGiftCardCode, setDraftGiftCardCode] = useState<string>('');
+  const [draftGiftCardAmount, setDraftGiftCardAmount] = useState<string>('1000');
+  const [giftCardError, setGiftCardError] = useState<string | null>(null);
+  const [copiedGiftCardId, setCopiedGiftCardId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [openMiniTabs, setOpenMiniTabs] = useState<Record<AdminTabId, boolean>>(
     createAllOpenMiniTabs
@@ -3071,11 +3112,11 @@ export function AdminPanelModal({
                         isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
                       }`}
                     >
-                      Choose whether the Gift button under Add to cart is green or white.
+                      Choose whether the Gift button under Add to cart is green, white, or blue with the Roblox Plus icon.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <button
                       type="button"
                       onClick={() => onChangeGiftButtonColor('green')}
@@ -3134,6 +3175,37 @@ export function AdminPanelModal({
                       </div>
                       <div className="w-full h-[34px] rounded-[8px] bg-white border border-[#DCE0E8] text-[#202225] text-[13px] font-bold flex items-center justify-center gap-1.5">
                         <Gift className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <span>Gift</span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onChangeGiftButtonColor('blue')}
+                      className={`rounded-[14px] border-2 p-4 text-left transition-all cursor-pointer space-y-3 ${
+                        giftButtonColor === 'blue'
+                          ? 'border-[#2558FF] bg-[#2558FF]/5 shadow-[0_6px_20px_rgba(37,88,255,0.12)]'
+                          : isDark
+                            ? 'border-[#262B38] bg-[#141821] hover:border-[#374151]'
+                            : 'border-[#e6e7ec] bg-white hover:border-[#cfd3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-bold">Blue Button</span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            giftButtonColor === 'blue'
+                              ? 'bg-[#2558FF] text-white'
+                              : isDark
+                                ? 'bg-[#222836] text-[#9CA3AF]'
+                                : 'bg-[#eef0f4] text-[#606266]'
+                          }`}
+                        >
+                          {giftButtonColor === 'blue' ? 'Selected' : 'Plus'}
+                        </span>
+                      </div>
+                      <div className="w-full h-[34px] rounded-[8px] bg-[#335FFF] text-white text-[13px] font-bold flex items-center justify-center gap-1.5">
+                        <RobloxPlusHexIcon className="w-[15px] h-[15px] brightness-0 invert" />
                         <span>Gift</span>
                       </div>
                     </button>
@@ -4763,6 +4835,293 @@ export function AdminPanelModal({
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tabId === 'gift-card' && (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-[16px] font-bold tracking-[-0.01em]">Gift Card</h3>
+                  <p
+                    className={`text-[12.5px] mt-0.5 ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                    }`}
+                  >
+                    Create custom Robux gift card codes or generate random ones in{' '}
+                    <span className="font-mono font-semibold">0000-0000-0000</span> format. Letters,
+                    numbers, and hyphens (-) only.
+                  </p>
+                </div>
+
+                {/* Create Gift Card Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cleaned = sanitizeGiftCardCode(draftGiftCardCode).trim();
+                    const alnumCount = cleaned.replace(/-/g, '').length;
+                    if (!cleaned || alnumCount === 0) {
+                      setGiftCardError('Enter a code using letters, numbers, and hyphens (-).');
+                      return;
+                    }
+                    const parsedAmount = Math.floor(Number(draftGiftCardAmount));
+                    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+                      setGiftCardError('Enter a valid Robux amount greater than 0.');
+                      return;
+                    }
+                    const result = onCreateGiftCard(cleaned, parsedAmount);
+                    if (!result.ok) {
+                      setGiftCardError(result.error ?? 'Could not create gift card code.');
+                      return;
+                    }
+                    setGiftCardError(null);
+                    setDraftGiftCardCode('');
+                    onShowToast(`Created gift card ${cleaned} (${parsedAmount.toLocaleString()} R$).`);
+                  }}
+                  className={`rounded-[12px] border p-4 space-y-3.5 ${
+                    isDark ? 'bg-[#11151E] border-[#242936]' : 'bg-[#f8f9fb] border-[#e4e6ec]'
+                  }`}
+                >
+                  <div>
+                    <label
+                      htmlFor="admin-gift-card-code-input"
+                      className={`block text-[12px] font-semibold mb-1.5 ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      Gift Card Code
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        id="admin-gift-card-code-input"
+                        type="text"
+                        value={draftGiftCardCode}
+                        onChange={(e) => {
+                          setDraftGiftCardCode(sanitizeGiftCardCode(e.target.value));
+                          if (giftCardError) setGiftCardError(null);
+                        }}
+                        placeholder="0000-0000-0000"
+                        maxLength={32}
+                        spellCheck={false}
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        className={`flex-1 h-[38px] rounded-[8px] border px-3 text-[13.5px] font-mono tracking-[0.06em] focus:outline-none focus:border-[#2558FF] ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142] text-white placeholder-[#6B7280]'
+                            : 'bg-white border-[#d6d9e2] text-[#202225] placeholder-[#9CA3AF]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftGiftCardCode(generateRandomGiftCardCode());
+                          if (giftCardError) setGiftCardError(null);
+                        }}
+                        className={`h-[38px] px-3.5 rounded-[8px] border text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142] text-[#93C5FD] hover:bg-[#1E2534]'
+                            : 'bg-white border-[#d6d9e2] text-[#2558FF] hover:bg-[#EFF4FF]'
+                        }`}
+                      >
+                        <Shuffle className="w-[14px] h-[14px]" />
+                        Random
+                      </button>
+                    </div>
+                    <p
+                      className={`text-[11px] mt-1 ${
+                        isDark ? 'text-[#6B7280]' : 'text-[#8C919B]'
+                      }`}
+                    >
+                      Only letters (A–Z), numbers (0–9), and hyphens (-) are allowed.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="admin-gift-card-amount-input"
+                      className={`block text-[12px] font-semibold mb-1.5 ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      Robux Amount
+                    </label>
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                          isDark ? 'text-[#D1D5DB]' : 'text-[#202225]'
+                        }`}
+                      >
+                        <RobuxCoinIcon className="w-[15px] h-[15px]" />
+                      </span>
+                      <input
+                        id="admin-gift-card-amount-input"
+                        type="number"
+                        min={1}
+                        max={100000000}
+                        step={1}
+                        value={draftGiftCardAmount}
+                        onChange={(e) => {
+                          setDraftGiftCardAmount(e.target.value);
+                          if (giftCardError) setGiftCardError(null);
+                        }}
+                        placeholder="1000"
+                        className={`w-full h-[38px] rounded-[8px] border pl-9 pr-3 text-[13.5px] font-semibold tabular-nums focus:outline-none focus:border-[#2558FF] ${
+                          isDark
+                            ? 'bg-[#171B24] border-[#2A3142] text-white placeholder-[#6B7280]'
+                            : 'bg-white border-[#d6d9e2] text-[#202225] placeholder-[#9CA3AF]'
+                        }`}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {GIFT_CARD_AMOUNT_PRESETS.map((preset) => {
+                        const isSelected = Number(draftGiftCardAmount) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setDraftGiftCardAmount(String(preset));
+                              if (giftCardError) setGiftCardError(null);
+                            }}
+                            className={`h-[26px] px-2.5 rounded-[6px] border text-[11.5px] font-bold tabular-nums transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#2558FF] border-[#2558FF] text-white'
+                                : isDark
+                                  ? 'bg-[#171B24] border-[#2A3142] text-[#D1D5DB] hover:bg-[#1E2534]'
+                                  : 'bg-white border-[#d6d9e2] text-[#374151] hover:bg-[#f1f3f7]'
+                            }`}
+                          >
+                            {preset.toLocaleString()}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {giftCardError && (
+                    <p
+                      role="alert"
+                      className="text-[12px] font-semibold text-[#EF4444]"
+                    >
+                      {giftCardError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full h-[38px] rounded-[8px] bg-[#2558FF] hover:bg-[#1D48E0] text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-[15px] h-[15px]" />
+                    Create Gift Card
+                  </button>
+                </form>
+
+                {/* Active Created Gift Card Codes */}
+                <div
+                  className={`rounded-[12px] border p-4 space-y-3 ${
+                    isDark ? 'bg-[#11151E] border-[#242936]' : 'bg-[#f8f9fb] border-[#e4e6ec]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[13.5px] font-bold">
+                      Active Gift Cards ({giftCardCodes.length})
+                    </h4>
+                    {giftCardCodes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearGiftCards}
+                        className="text-[11.5px] font-semibold text-[#EF4444] hover:underline cursor-pointer"
+                      >
+                        Clear All
+                      </button>
+                    )}
+                  </div>
+
+                  {giftCardCodes.length === 0 ? (
+                    <p
+                      className={`text-[12px] py-3 text-center ${
+                        isDark ? 'text-[#6B7280]' : 'text-[#8C919B]'
+                      }`}
+                    >
+                      No gift card codes created yet. Create one above and redeem it on the Redeem
+                      Roblox Codes page.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {giftCardCodes.map((card) => {
+                        const copied = copiedGiftCardId === card.id;
+                        return (
+                          <div
+                            key={card.id}
+                            className={`rounded-[10px] border px-3 py-2.5 flex items-center justify-between gap-2 ${
+                              isDark
+                                ? 'bg-[#171B24] border-[#2A3142]'
+                                : 'bg-white border-[#e2e4ea]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-mono font-bold tracking-[0.05em] truncate">
+                                {card.code}
+                              </div>
+                              <div
+                                className={`mt-0.5 flex items-center gap-1 text-[11.5px] font-semibold tabular-nums ${
+                                  isDark ? 'text-[#9CA3AF]' : 'text-[#606266]'
+                                }`}
+                              >
+                                <RobuxCoinIcon className="w-[12px] h-[12px] shrink-0" />
+                                <span>{card.amount.toLocaleString()} Robux</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                                    navigator.clipboard.writeText(card.code).catch(() => {});
+                                  }
+                                  setCopiedGiftCardId(card.id);
+                                  onShowToast(`Copied ${card.code}`);
+                                  window.setTimeout(() => {
+                                    setCopiedGiftCardId((prev) => (prev === card.id ? null : prev));
+                                  }, 1600);
+                                }}
+                                aria-label={`Copy ${card.code}`}
+                                className={`h-[30px] px-2.5 rounded-[7px] border text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                  copied
+                                    ? 'bg-[#00B06F]/15 border-[#00B06F]/40 text-[#00B06F]'
+                                    : isDark
+                                      ? 'bg-[#11151E] border-[#2A3142] text-[#D1D5DB] hover:bg-[#1E2534]'
+                                      : 'bg-[#f8f9fb] border-[#d6d9e2] text-[#374151] hover:bg-[#eef0f4]'
+                                }`}
+                              >
+                                {copied ? (
+                                  <>
+                                    <Check className="w-[13px] h-[13px]" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-[13px] h-[13px]" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteGiftCard(card.id)}
+                                aria-label={`Delete ${card.code}`}
+                                className="p-1.5 rounded-[7px] text-[#EF4444] hover:bg-[#EF4444]/10 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-[14px] h-[14px]" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

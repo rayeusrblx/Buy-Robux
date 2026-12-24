@@ -696,12 +696,18 @@ export function MarketplaceView({
                 } ${
                   giftButtonColor === 'green'
                     ? 'bg-[#00B06F] hover:bg-[#009960] active:bg-[#008553] border-transparent text-white'
-                    : isDark
-                      ? 'bg-[#171B24] hover:bg-[#222836] border-[#2A3142] text-white'
-                      : 'bg-white hover:bg-[#F2F3F5] border-[#DCE0E8] text-[#202225]'
+                    : giftButtonColor === 'blue'
+                      ? 'bg-[#335FFF] hover:bg-[#254CE0] active:bg-[#1D3EC2] border-transparent text-white'
+                      : isDark
+                        ? 'bg-[#171B24] hover:bg-[#222836] border-[#2A3142] text-white'
+                        : 'bg-white hover:bg-[#F2F3F5] border-[#DCE0E8] text-[#202225]'
                 }`}
               >
-                <Gift className="w-4 h-4" strokeWidth={2.2} />
+                {giftButtonColor === 'blue' ? (
+                  <RobloxPlusHexIcon className="w-[18px] h-[18px] brightness-0 invert" />
+                ) : (
+                  <Gift className="w-4 h-4" strokeWidth={2.2} />
+                )}
                 <span>Gift</span>
               </button>
             )}

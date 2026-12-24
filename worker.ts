@@ -220,6 +220,371 @@ async function handleRobloxUser(url: URL): Promise<Response> {
   }
 }
 
+const WORKER_EXCLUDED_WEARING_TYPES = new Set([
+  'ClimbAnimation',
+  'FallAnimation',
+  'IdleAnimation',
+  'JumpAnimation',
+  'RunAnimation',
+  'SwimAnimation',
+  'WalkAnimation',
+  'MoodAnimation',
+  'EmoteAnimation',
+  'PoseAnimation',
+  'DeathAnimation',
+]);
+
+async function handleRobloxProfile(url: URL): Promise<Response> {
+  const rawQuery = url.searchParams.get('query') ?? '';
+  const clean = rawQuery.replace(/^@/, '').trim();
+
+  if (!clean || (!VALID_USERNAME_RE.test(clean) && !VALID_USER_ID_RE.test(clean))) {
+    return jsonResponse({ error: 'Enter a valid Roblox username or numeric User ID.' }, 400);
+  }
+
+  try {
+    const userRecord = VALID_USER_ID_RE.test(clean)
+      ? await fetchExactUserById(clean)
+      : await fetchExactUserByUsername(clean);
+
+    if (!userRecord) {
+      return jsonResponse({ error: `Roblox profile "${clean}" was not found.` }, 404);
+    }
+
+    const uid = String(userRecord.id);
+    const [
+      detailJson,
+      headshotMap,
+      fullBodyJson,
+      friendsJson,
+      followersJson,
+      followingJson,
+      avatarJson,
+    ] = await Promise.all([
+      fetch(`https://users.roblox.com/v1/users/${encodeURIComponent(uid)}`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{ description?: string; created?: string }>)
+            : null
+        )
+        .catch(() => null),
+      fetchBatchAvatarHeadshots([userRecord.id]),
+      fetch(
+        `https://thumbnails.roblox.com/v1/users/avatar?userIds=${encodeURIComponent(
+          uid
+        )}&size=420x420&format=Png&isCircular=false`,
+        { headers: { Accept: 'application/json' } }
+      )
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{ data?: Array<{ imageUrl?: string }> }>)
+            : null
+        )
+        .catch(() => null),
+      fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(uid)}/friends/count`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
+        .catch(() => null),
+      fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(uid)}/followers/count`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
+        .catch(() => null),
+      fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(uid)}/followings/count`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
+        .catch(() => null),
+      fetch(`https://avatar.roblox.com/v1/users/${encodeURIComponent(uid)}/avatar`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{
+                assets?: Array<{
+                  id?: number;
+                  name?: string;
+                  assetType?: { name?: string };
+                }>;
+              }>)
+            : null
+        )
+        .catch(() => null),
+    ]);
+
+    const rawAssets = (avatarJson?.assets ?? []).filter(
+      (a): a is { id: number; name: string; assetType?: { name?: string } } =>
+        typeof a.id === 'number' &&
+        typeof a.name === 'string' &&
+        !WORKER_EXCLUDED_WEARING_TYPES.has(a.assetType?.name ?? '')
+    );
+
+    const assetThumbMap = new Map<number, string>();
+    if (rawAssets.length > 0) {
+      const ids = rawAssets.slice(0, 40).map((a) => a.id);
+      try {
+        const thumbResp = await fetch(
+          `https://thumbnails.roblox.com/v1/assets?assetIds=${encodeURIComponent(
+            ids.join(',')
+          )}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false`,
+          { headers: { Accept: 'application/json' } }
+        );
+        if (thumbResp.ok) {
+          const thumbJson = (await thumbResp.json()) as {
+            data?: Array<{ targetId?: number; imageUrl?: string }>;
+          };
+          for (const item of thumbJson.data ?? []) {
+            if (typeof item.targetId === 'number' && isSafeRobloxCdnUrl(item.imageUrl)) {
+              assetThumbMap.set(item.targetId, item.imageUrl);
+            }
+          }
+        }
+      } catch {
+        // Ignore thumbnail failures
+      }
+    }
+
+    const rawFullUrl = fullBodyJson?.data?.[0]?.imageUrl;
+    return jsonResponse(
+      {
+        id: userRecord.id,
+        username: userRecord.name,
+        displayName: userRecord.displayName,
+        hasVerifiedBadge: userRecord.hasVerifiedBadge,
+        description: typeof detailJson?.description === 'string' ? detailJson.description : '',
+        created: typeof detailJson?.created === 'string' ? detailJson.created : null,
+        avatarUrl: headshotMap.get(userRecord.id) ?? null,
+        fullAvatarUrl: isSafeRobloxCdnUrl(rawFullUrl) ? rawFullUrl : null,
+        friendsCount: typeof friendsJson?.count === 'number' ? friendsJson.count : 0,
+        followersCount: typeof followersJson?.count === 'number' ? followersJson.count : 0,
+        followingCount: typeof followingJson?.count === 'number' ? followingJson.count : 0,
+        currentlyWearing: rawAssets.map((a) => ({
+          id: a.id,
+          name: a.name,
+          assetType: a.assetType?.name ?? 'Accessory',
+          imageUrl: assetThumbMap.get(a.id) ?? null,
+        })),
+      },
+      200
+    );
+  } catch {
+    return jsonResponse({ error: 'Unable to reach Roblox profile servers right now.' }, 502);
+  }
+}
+
+async function handleRobloxFriends(url: URL): Promise<Response> {
+  const rawId = (url.searchParams.get('userId') ?? '').trim();
+  if (!VALID_USER_ID_RE.test(rawId)) {
+    return jsonResponse({ error: 'Valid numeric userId is required.' }, 400);
+  }
+
+  try {
+    const [friendsResp, countResp] = await Promise.all([
+      fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(rawId)}/friends`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{
+                data?: Array<{
+                  id?: number;
+                  name?: string;
+                  displayName?: string;
+                  isOnline?: boolean;
+                }>;
+              }>)
+            : null
+        )
+        .catch(() => null),
+      fetch(`https://friends.roblox.com/v1/users/${encodeURIComponent(rawId)}/friends/count`, {
+        headers: { Accept: 'application/json' },
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
+        .catch(() => null),
+    ]);
+
+    const rawFriends = (friendsResp?.data ?? [])
+      .filter((f): f is { id: number; name?: string; displayName?: string; isOnline?: boolean } =>
+        typeof f.id === 'number' && Number.isFinite(f.id)
+      )
+      .slice(0, 24);
+
+    if (rawFriends.length === 0) {
+      return jsonResponse(
+        { count: typeof countResp?.count === 'number' ? countResp.count : 0, data: [] },
+        200
+      );
+    }
+
+    const friendIds = rawFriends.map((f) => f.id);
+    const [headshotMap, usersBatchJson] = await Promise.all([
+      fetchBatchAvatarHeadshots(friendIds),
+      fetch('https://users.roblox.com/v1/users', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: friendIds, excludeBannedUsers: false }),
+      })
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{
+                data?: Array<{ id?: number; name?: string; displayName?: string }>;
+              }>)
+            : null
+        )
+        .catch(() => null),
+    ]);
+
+    const userMetaMap = new Map<number, { name: string; displayName: string }>();
+    for (const u of usersBatchJson?.data ?? []) {
+      if (typeof u.id === 'number' && typeof u.name === 'string') {
+        userMetaMap.set(u.id, {
+          name: u.name,
+          displayName: typeof u.displayName === 'string' && u.displayName ? u.displayName : u.name,
+        });
+      }
+    }
+
+    const items = rawFriends.map((f) => {
+      const meta = userMetaMap.get(f.id);
+      const fallbackName = typeof f.name === 'string' && f.name ? f.name : `User${f.id}`;
+      const fallbackDisplay =
+        typeof f.displayName === 'string' && f.displayName ? f.displayName : fallbackName;
+      return {
+        id: f.id,
+        username: meta?.name ?? fallbackName,
+        displayName: meta?.displayName ?? fallbackDisplay,
+        avatarUrl: headshotMap.get(f.id) ?? null,
+        isOnline: Boolean(f.isOnline),
+      };
+    });
+
+    return jsonResponse(
+      { count: typeof countResp?.count === 'number' ? countResp.count : items.length, data: items },
+      200
+    );
+  } catch {
+    return jsonResponse({ error: 'Unable to reach Roblox friends servers right now.' }, 502);
+  }
+}
+
+async function handleRobloxUserGames(url: URL): Promise<Response> {
+  const rawId = (url.searchParams.get('userId') ?? '').trim();
+  if (!VALID_USER_ID_RE.test(rawId)) {
+    return jsonResponse({ error: 'Valid numeric userId is required.' }, 400);
+  }
+
+  try {
+    const gamesResp = await fetch(
+      `https://games.roblox.com/v2/users/${encodeURIComponent(
+        rawId
+      )}/games?accessFilter=2&limit=10&sortOrder=Asc`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!gamesResp.ok) {
+      return jsonResponse({ data: [] }, 200);
+    }
+    const gamesJson = (await gamesResp.json()) as {
+      data?: Array<{
+        id?: number;
+        name?: string;
+        rootPlace?: { id?: number };
+        placeVisits?: number;
+      }>;
+    };
+
+    const rawGames = (gamesJson.data ?? []).filter(
+      (g): g is { id: number; name: string; rootPlace?: { id?: number }; placeVisits?: number } =>
+        typeof g.id === 'number' && typeof g.name === 'string' && g.name.trim().length > 0
+    );
+
+    if (rawGames.length === 0) {
+      return jsonResponse({ data: [] }, 200);
+    }
+
+    const universeIds = rawGames.map((g) => g.id);
+    const thumbMap = new Map<number, string>();
+    try {
+      const thumbResp = await fetch(
+        `https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${encodeURIComponent(
+          universeIds.join(',')
+        )}&countPerUniverse=1&defaults=true&size=768x432&format=Png&isCircular=false`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (thumbResp.ok) {
+        const thumbJson = (await thumbResp.json()) as {
+          data?: Array<{ universeId?: number; thumbnails?: Array<{ imageUrl?: string }> }>;
+        };
+        for (const entry of thumbJson.data ?? []) {
+          const urlVal = entry.thumbnails?.[0]?.imageUrl;
+          if (typeof entry.universeId === 'number' && isSafeRobloxCdnUrl(urlVal)) {
+            thumbMap.set(entry.universeId, urlVal);
+          }
+        }
+      }
+    } catch {
+      // Ignore thumbnail failures
+    }
+
+    return jsonResponse(
+      {
+        data: rawGames.map((g) => ({
+          id: g.id,
+          name: g.name,
+          rootPlaceId: typeof g.rootPlace?.id === 'number' ? g.rootPlace.id : null,
+          visits: typeof g.placeVisits === 'number' ? g.placeVisits : 0,
+          thumbnailUrl: thumbMap.get(g.id) ?? null,
+        })),
+      },
+      200
+    );
+  } catch {
+    return jsonResponse({ data: [] }, 200);
+  }
+}
+
+async function handleRobloxAssetPrices(request: Request): Promise<Response> {
+  try {
+    const body = (await request.json().catch(() => ({}))) as { ids?: unknown };
+    const rawIds = Array.isArray(body.ids) ? body.ids : [];
+    const ids = rawIds
+      .filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0)
+      .slice(0, 30);
+
+    if (ids.length === 0) {
+      return jsonResponse({ prices: {} }, 200);
+    }
+
+    const resp = await fetch('https://catalog.roblox.com/v1/catalog/items/details', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: ids.map((id) => ({ itemType: 1, id })) }),
+    });
+    if (!resp.ok) {
+      return jsonResponse({ prices: {} }, 200);
+    }
+    const json = (await resp.json()) as {
+      data?: Array<{ id?: number; price?: number | null; lowestPrice?: number | null }>;
+    };
+    const prices: Record<string, number | null> = {};
+    for (const item of json.data ?? []) {
+      if (typeof item.id === 'number') {
+        prices[String(item.id)] =
+          typeof item.price === 'number'
+            ? item.price
+            : typeof item.lowestPrice === 'number'
+              ? item.lowestPrice
+              : null;
+      }
+    }
+    return jsonResponse({ prices }, 200);
+  } catch {
+    return jsonResponse({ prices: {} }, 200);
+  }
+}
+
 async function handleRobloxSearch(url: URL): Promise<Response> {
   const rawQuery = url.searchParams.get('query') ?? '';
   const clean = rawQuery.replace(/^@/, '').trim();
@@ -1045,11 +1410,27 @@ export default {
       return jsonResponse({ ok: true }, 200);
     }
 
-    if (url.pathname.startsWith('/api/roblox/user')) {
+    if (url.pathname === '/api/roblox/profile') {
+      return handleRobloxProfile(url);
+    }
+
+    if (url.pathname === '/api/roblox/friends') {
+      return handleRobloxFriends(url);
+    }
+
+    if (url.pathname === '/api/roblox/user-games') {
+      return handleRobloxUserGames(url);
+    }
+
+    if (url.pathname === '/api/roblox/asset-prices' && request.method === 'POST') {
+      return handleRobloxAssetPrices(request);
+    }
+
+    if (url.pathname === '/api/roblox/user') {
       return handleRobloxUser(url);
     }
 
-    if (url.pathname.startsWith('/api/roblox/search')) {
+    if (url.pathname === '/api/roblox/search') {
       return handleRobloxSearch(url);
     }
 

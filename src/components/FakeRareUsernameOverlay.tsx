@@ -458,29 +458,133 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
   // Allow physical desktop keyboard input seamlessly while blocking native mobile keyboard
   const handleContinueUsername = useCallback(async () => {
     if (checkingUser) return;
-    const clean = usernameInput.replace(/^@/, '').trim();
-    if (!clean) return;
+    const rawTrimmed = usernameInput.replace(/^@/, '').trim();
+    if (!rawTrimmed) return;
 
+    const clean = rawTrimmed.replace(/\s+/g, '');
     setCheckingUser(true);
     setErrorMsg(null);
     setKeyboardOpen(false);
 
     try {
-      const resp = await fetch(`/api/roblox/profile?query=${encodeURIComponent(clean)}`);
-      if (!resp.ok) {
-        setErrorMsg('User not found. Enter a valid Roblox username.');
+      let resolvedProfile: RobloxProfileData | null = null;
+      let sawServerError = false;
+
+      // 1) Try exact profile endpoint first
+      try {
+        const resp = await fetch(`/api/roblox/profile?query=${encodeURIComponent(clean)}`);
+        if (resp.ok) {
+          resolvedProfile = (await resp.json()) as RobloxProfileData;
+        } else if (resp.status >= 500) {
+          sawServerError = true;
+        }
+      } catch {
+        sawServerError = true;
+      }
+
+      // 2) Fallback to /api/roblox/user if /profile failed (e.g. route mismatch or transient error)
+      if (!resolvedProfile) {
+        try {
+          const userResp = await fetch(`/api/roblox/user?query=${encodeURIComponent(clean)}`);
+          if (userResp.ok) {
+            const u = (await userResp.json()) as {
+              id: number;
+              username: string;
+              displayName: string;
+              hasVerifiedBadge?: boolean;
+              avatarUrl?: string | null;
+              friendsCount?: number;
+            };
+            resolvedProfile = {
+              id: u.id,
+              username: u.username,
+              displayName: u.displayName || u.username,
+              hasVerifiedBadge: Boolean(u.hasVerifiedBadge),
+              description: '',
+              created: null,
+              avatarUrl: u.avatarUrl ?? null,
+              fullAvatarUrl: u.avatarUrl ?? null,
+              friendsCount: typeof u.friendsCount === 'number' ? u.friendsCount : 0,
+              followersCount: 0,
+              followingCount: 0,
+              currentlyWearing: [],
+            };
+          } else if (userResp.status >= 500) {
+            sawServerError = true;
+          }
+        } catch {
+          sawServerError = true;
+        }
+      }
+
+      // 3) Fallback to /api/roblox/search (supports display names or slight casing differences)
+      if (!resolvedProfile) {
+        try {
+          const searchResp = await fetch(
+            `/api/roblox/search?query=${encodeURIComponent(rawTrimmed)}`
+          );
+          if (searchResp.ok) {
+            const searchJson = (await searchResp.json()) as {
+              data?: Array<{
+                id: number;
+                username: string;
+                displayName: string;
+                hasVerifiedBadge?: boolean;
+                avatarUrl?: string | null;
+              }>;
+            };
+            const list = Array.isArray(searchJson.data) ? searchJson.data : [];
+            const lower = rawTrimmed.toLowerCase();
+            const match =
+              list.find((u) => u.username.toLowerCase() === lower) ??
+              list.find((u) => u.displayName.toLowerCase() === lower);
+            if (match) {
+              const profByIdResp = await fetch(
+                `/api/roblox/profile?query=${encodeURIComponent(String(match.id))}`
+              ).catch(() => null);
+              if (profByIdResp && profByIdResp.ok) {
+                resolvedProfile = (await profByIdResp.json()) as RobloxProfileData;
+              } else {
+                resolvedProfile = {
+                  id: match.id,
+                  username: match.username,
+                  displayName: match.displayName || match.username,
+                  hasVerifiedBadge: Boolean(match.hasVerifiedBadge),
+                  description: '',
+                  created: null,
+                  avatarUrl: match.avatarUrl ?? null,
+                  fullAvatarUrl: match.avatarUrl ?? null,
+                  friendsCount: 0,
+                  followersCount: 0,
+                  followingCount: 0,
+                  currentlyWearing: [],
+                };
+              }
+            }
+          }
+        } catch {
+          sawServerError = true;
+        }
+      }
+
+      if (!resolvedProfile) {
+        setErrorMsg(
+          sawServerError
+            ? 'Could not reach Roblox right now. Try again.'
+            : 'User not found. Enter a valid Roblox username.'
+        );
         setCheckingUser(false);
         return;
       }
-      const data = (await resp.json()) as RobloxProfileData;
-      setProfile(data);
-      setFriendsCount(data.friendsCount);
+
+      setProfile(resolvedProfile);
+      setFriendsCount(resolvedProfile.friendsCount);
       setStep('password');
       setPasswordInput('');
       setCheckingUser(false);
 
       // Prefetch real friends, user-created games, and worn asset prices in the background
-      void fetch(`/api/roblox/friends?userId=${encodeURIComponent(String(data.id))}`)
+      void fetch(`/api/roblox/friends?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((json: { count?: number; data?: FakeRareFriend[] } | null) => {
           if (json && Array.isArray(json.data)) {
@@ -492,7 +596,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         })
         .catch(() => {});
 
-      void fetch(`/api/roblox/user-games?userId=${encodeURIComponent(String(data.id))}`)
+      void fetch(`/api/roblox/user-games?userId=${encodeURIComponent(String(resolvedProfile.id))}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((json: { data?: FakeRareGame[] } | null) => {
           if (json && Array.isArray(json.data)) {
@@ -501,7 +605,7 @@ export function FakeRareUsernameOverlay({ open, onExit }: FakeRareUsernameOverla
         })
         .catch(() => {});
 
-      const assetIds = data.currentlyWearing.slice(0, 30).map((item) => item.id);
+      const assetIds = resolvedProfile.currentlyWearing.slice(0, 30).map((item) => item.id);
       if (assetIds.length > 0) {
         void fetch('/api/roblox/asset-prices', {
           method: 'POST',

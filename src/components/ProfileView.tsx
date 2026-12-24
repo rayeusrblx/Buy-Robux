@@ -36,17 +36,41 @@ export function ProfilePresenceIcon({
 }) {
   const dim =
     size === 'lg'
-      ? 'w-[20px] h-[20px]'
+      ? 'w-[28px] h-[28px]'
       : size === 'sm'
-        ? 'w-[14px] h-[14px]'
-        : 'w-[16px] h-[16px]';
+        ? 'w-[20px] h-[20px]'
+        : 'w-[24px] h-[24px]';
 
   if (status === 'in-game') {
     return (
       <span
         aria-label="In Game"
-        className={`${dim} rounded-full bg-[#00B06F] block shrink-0`}
-      />
+        className={`${dim} rounded-full bg-[#02B757] flex items-center justify-center shrink-0`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="w-full h-full block"
+          aria-hidden="true"
+        >
+          <path
+            d="M8.0 6.8H16.0L19.6 9.6V15.4C19.6 16.4 18.6 16.9 17.7 16.3C16.1 15.2 14.1 14.6 12.0 14.6C9.9 14.6 7.9 15.2 6.3 16.3C5.4 16.9 4.4 16.4 4.4 15.4V9.6L8.0 6.8Z"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d="M6.8 11.4H10.2M8.5 9.7V13.1"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.75"
+            strokeLinecap="square"
+          />
+          <circle cx="14.2" cy="10.4" r="1.05" fill="#FFFFFF" />
+          <circle cx="16.2" cy="12.3" r="1.05" fill="#FFFFFF" />
+        </svg>
+      </span>
     );
   }
 
@@ -69,8 +93,30 @@ export function ProfilePresenceIcon({
   return (
     <span
       aria-label="Online"
-      className={`${dim} rounded-full bg-[#335FFF] block shrink-0`}
-    />
+      className={`${dim} rounded-full bg-[#00A2FF] flex items-center justify-center shrink-0`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="w-full h-full block"
+        aria-hidden="true"
+      >
+        <circle
+          cx="12"
+          cy="7.4"
+          r="3.05"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="1.95"
+        />
+        <path
+          d="M8.6 13.8H15.4C16.2 13.8 16.9 14.3 17.2 15.1L17.9 16.9C18.2 17.7 17.7 18.5 16.9 18.8C15.3 19.4 13.7 19.7 12 19.7C10.3 19.7 8.7 19.4 7.1 18.8C6.3 18.5 5.8 17.7 6.1 16.9L6.8 15.1C7.1 14.3 7.8 13.8 8.6 13.8Z"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="1.95"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
   );
 }
 
@@ -230,9 +276,9 @@ export function ProfileView({
                 <UserAvatar size={96} src={resolvedAvatar} alt={displayName} />
               </div>
 
-              {/* Presence Status Dot (Online = blue, In Game = green, Studio = orange wrench) */}
+              {/* Presence Status Dot (Online = blue person, In Game = green controller, Studio = orange wrench) */}
               <div
-                className={`absolute bottom-[6px] right-[5px] rounded-full p-[2px] ${
+                className={`absolute bottom-[3px] right-[3px] rounded-full p-[2px] ${
                   isDark ? 'bg-[#0E1117]' : 'bg-[var(--rblx-page-bg)]'
                 }`}
               >
